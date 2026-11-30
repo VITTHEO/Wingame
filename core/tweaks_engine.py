@@ -3,6 +3,7 @@ Wingame Windows Optimization Tweaks Engine
 Inspired by Sparkle, RyTuneX, and Winhance — 100% safe, live-detected, and reversible.
 """
 
+import re
 import winreg
 import subprocess
 from typing import List, Dict, Any, Tuple, Optional
@@ -82,7 +83,7 @@ def _run_cmd(args: List[str], timeout: float = 8.0) -> Tuple[int, str, str]:
 
 
 # ==============================================================================
-# Tweak Catalog (30 curated tweaks inspired by Sparkle, RyTuneX & Winhance)
+# Tweak Catalog (40 curated tweaks inspired by Sparkle, RyTuneX & Winhance)
 # ==============================================================================
 # Each reg entry tuple: (hive, path, name, reg_type, on_value, off_value)
 #   - off_value == "__DELETE__" deletes the registry value on revert.
@@ -228,6 +229,56 @@ TWEAK_CATALOG: List[Dict[str, Any]] = [
             ("HKCU", r"Software\Microsoft\GameBar", "ShowStartupPanel", winreg.REG_DWORD, 0, 1),
         ],
     },
+    {
+        "id": "disable_pcie_aspm",
+        "title": "Disable PCIe Link State Power Management",
+        "desc": "Keeps your GPU and NVMe SSD PCIe lanes at full power on AC (disables ASPM sleep states) to eliminate frame-time hitches.",
+        "category": "Gaming",
+        "icon": "⚡",
+        "recommended": True,
+        "restart_needed": False,
+        "presets": ["gaming"],
+        "custom": True,
+    },
+    {
+        "id": "disable_usb_suspend",
+        "title": "Disable USB Selective Suspend",
+        "desc": "Prevents Windows from putting gaming mice, 1000Hz–8000Hz dongles, keyboards, and USB headsets into low-power sleep.",
+        "category": "Gaming",
+        "icon": "🖱️",
+        "recommended": True,
+        "restart_needed": False,
+        "presets": ["gaming"],
+        "custom": True,
+    },
+    {
+        "id": "low_latency_input_queue",
+        "title": "Low-Latency Mouse & Keyboard Input Queue",
+        "desc": "Tightens Windows MouseDataQueueSize & KeyboardDataQueueSize buffers (20 packets) for snappier high-polling-rate input.",
+        "category": "Gaming",
+        "icon": "🎯",
+        "recommended": False,
+        "restart_needed": True,
+        "presets": [],
+        "regs": [
+            ("HKLM", r"SYSTEM\CurrentControlSet\Services\mouclass\Parameters", "MouseDataQueueSize", winreg.REG_DWORD, 20, "__DELETE__"),
+            ("HKLM", r"SYSTEM\CurrentControlSet\Services\kbdclass\Parameters", "KeyboardDataQueueSize", winreg.REG_DWORD, 20, "__DELETE__"),
+        ],
+    },
+    {
+        "id": "disable_wer_popups",
+        "title": "Disable Windows Error Reporting & Freeze Popups",
+        "desc": "Stops background crash-dump collection and prevents Windows Error Reporting dialogs from locking up your desktop.",
+        "category": "Gaming",
+        "icon": "🛡️",
+        "recommended": True,
+        "restart_needed": False,
+        "presets": ["gaming", "privacy"],
+        "regs": [
+            ("HKLM", r"SOFTWARE\Microsoft\Windows\Windows Error Reporting", "Disabled", winreg.REG_DWORD, 1, 0),
+            ("HKLM", r"SOFTWARE\Microsoft\Windows\Windows Error Reporting", "DontShowUI", winreg.REG_DWORD, 1, 0),
+        ],
+    },
 
     # ---------------- PRIVACY & DEBLOAT (WINHANCE / RYTUNEX) ----------------
     {
@@ -331,6 +382,34 @@ TWEAK_CATALOG: List[Dict[str, Any]] = [
             ("HKCU", r"Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager", "RotatingLockScreenOverlayEnabled", winreg.REG_DWORD, 0, 1),
             ("HKCU", r"Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager", "SubscribedContent-338387Enabled", winreg.REG_DWORD, 0, 1),
             ("HKCU", r"Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager", "SubscribedContent-338388Enabled", winreg.REG_DWORD, 0, 1),
+        ],
+    },
+    {
+        "id": "disable_widgets_news",
+        "title": "Disable Taskbar Widgets & News (WebView2)",
+        "desc": "Disables Windows Widgets / News & Interests to stop background WebView2 processes from consuming 200–400 MB of RAM.",
+        "category": "Privacy",
+        "icon": "📰",
+        "recommended": True,
+        "restart_needed": False,
+        "presets": ["privacy", "gaming"],
+        "regs": [
+            ("HKCU", r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "TaskbarDa", winreg.REG_DWORD, 0, 1),
+            ("HKLM", r"SOFTWARE\Policies\Microsoft\Dsh", "AllowNewsAndInterests", winreg.REG_DWORD, 0, "__DELETE__"),
+        ],
+    },
+    {
+        "id": "disable_edge_background",
+        "title": "Disable Microsoft Edge Startup Boost & Background",
+        "desc": "Stops hidden msedge.exe processes from pre-loading at Windows boot and staying resident in RAM after closing Edge.",
+        "category": "Privacy",
+        "icon": "🧭",
+        "recommended": True,
+        "restart_needed": False,
+        "presets": ["privacy", "gaming"],
+        "regs": [
+            ("HKLM", r"SOFTWARE\Policies\Microsoft\Edge", "StartupBoostEnabled", winreg.REG_DWORD, 0, "__DELETE__"),
+            ("HKLM", r"SOFTWARE\Policies\Microsoft\Edge", "BackgroundModeEnabled", winreg.REG_DWORD, 0, "__DELETE__"),
         ],
     },
 
@@ -451,6 +530,32 @@ TWEAK_CATALOG: List[Dict[str, Any]] = [
             ("HKCU", r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "HideFileExt", winreg.REG_DWORD, 0, 1),
         ],
     },
+    {
+        "id": "enable_taskbar_end_task",
+        "title": "Enable 'End Task' in Taskbar Right-Click",
+        "desc": "Adds an instant 'End Task' button to Windows 11 taskbar right-click menus so you can kill frozen games in 1 click.",
+        "category": "System",
+        "icon": "🛑",
+        "recommended": True,
+        "restart_needed": False,
+        "presets": ["gaming"],
+        "regs": [
+            ("HKCU", r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\TaskbarDeveloperSettings", "TaskbarEndTask", winreg.REG_DWORD, 1, 0),
+        ],
+    },
+    {
+        "id": "disable_window_animations",
+        "title": "Disable Window Minimize & Maximize Animations",
+        "desc": "Turns off desktop window zoom/fade animations for instant Alt-Tab switching and snappier Windows UI responsiveness.",
+        "category": "System",
+        "icon": "💨",
+        "recommended": False,
+        "restart_needed": False,
+        "presets": [],
+        "regs": [
+            ("HKCU", r"Control Panel\Desktop\WindowMetrics", "MinAnimate", winreg.REG_SZ, "0", "1"),
+        ],
+    },
 
     # ---------------- NETWORK & PING (SPARKLE / RYTUNEX) ----------------
     {
@@ -504,6 +609,33 @@ TWEAK_CATALOG: List[Dict[str, Any]] = [
             ("HKLM", r"SYSTEM\CurrentControlSet\Services\Dnscache\Parameters", "NegativeSOACacheTime", winreg.REG_DWORD, 0, 120),
         ],
     },
+    {
+        "id": "remove_qos_limit",
+        "title": "Remove 20% Windows QoS Bandwidth Reserve",
+        "desc": "Sets NonBestEffortLimit to 0% so Windows stops reserving 20% of your network adapter bandwidth for QoS packets.",
+        "category": "Network",
+        "icon": "🚀",
+        "recommended": True,
+        "restart_needed": False,
+        "presets": ["gaming"],
+        "regs": [
+            ("HKLM", r"SOFTWARE\Policies\Microsoft\Windows\Psched", "NonBestEffortLimit", winreg.REG_DWORD, 0, "__DELETE__"),
+        ],
+    },
+    {
+        "id": "fast_tcp_socket_recycle",
+        "title": "Fast TCP Socket Recycling (Lobbies & Voice)",
+        "desc": "Expands ephemeral TCP ports (65534) and reduces TIME_WAIT delay to 30s for faster matchmaking, lobbies, and Discord voice.",
+        "category": "Network",
+        "icon": "🔗",
+        "recommended": True,
+        "restart_needed": True,
+        "presets": ["gaming"],
+        "regs": [
+            ("HKLM", r"SYSTEM\CurrentControlSet\Services\Tcpip\Parameters", "MaxUserPort", winreg.REG_DWORD, 65534, "__DELETE__"),
+            ("HKLM", r"SYSTEM\CurrentControlSet\Services\Tcpip\Parameters", "TcpTimedWaitDelay", winreg.REG_DWORD, 30, "__DELETE__"),
+        ],
+    },
 ]
 
 _TWEAK_BY_ID = {t["id"]: t for t in TWEAK_CATALOG}
@@ -514,8 +646,37 @@ class TweaksEngine:
 
     ULTIMATE_GUID = "e9a42b02-d5df-448d-aa00-03f14749eb61"
     BALANCED_GUID = "381b4222-f694-41f0-9685-ff5bb260df2e"
+    PCIE_SUBGROUP = "501a4d13-42af-4429-9fd1-a8218c268e20"
+    PCIE_ASPM_SETTING = "ee12f906-d277-404b-b6da-e5fa1a576df5"
+    USB_SUBGROUP = "2a737441-1930-4402-8d77-b2bebba308a3"
+    USB_SUSPEND_SETTING = "48e6b7a6-50f5-4782-a5d4-53bb8f07e226"
     CLSID_CONTEXT_PATH = r"Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\InprocServer32"
     CLSID_CONTEXT_ROOT = r"Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}"
+
+    @staticmethod
+    def _query_powercfg_ac_index(subgroup: str, setting: str) -> Optional[int]:
+        """Locale-independent query for Current AC Power Setting Index via powercfg /q."""
+        code, out, _ = _run_cmd(["powercfg", "/q", "SCHEME_CURRENT", subgroup, setting], timeout=4.0)
+        if code != 0 or not out:
+            return None
+        matches = re.findall(r"0x([0-9a-fA-F]{8})", out)
+        if len(matches) >= 2:
+            # Second-to-last hex value is always Current AC Power Setting Index (last is DC)
+            return int(matches[-2], 16)
+        if len(matches) == 1:
+            return int(matches[0], 16)
+        return None
+
+    @staticmethod
+    def _set_powercfg_ac_index(subgroup: str, setting: str, value: int) -> Tuple[bool, str]:
+        c1, _, e1 = _run_cmd(
+            ["powercfg", "/setacvalueindex", "SCHEME_CURRENT", subgroup, setting, str(value)],
+            timeout=4.0,
+        )
+        if c1 != 0:
+            return False, e1 or "Administrator privileges may be required."
+        _run_cmd(["powercfg", "/setactive", "SCHEME_CURRENT"], timeout=4.0)
+        return True, ""
 
     @classmethod
     def get_catalog(cls) -> List[Dict[str, Any]]:
@@ -552,6 +713,14 @@ class TweaksEngine:
                     low = out.lower()
                     return "ultimate" in low or "performances optimales" in low or cls.ULTIMATE_GUID in low
                 return False
+
+            if tweak_id == "disable_pcie_aspm":
+                val = cls._query_powercfg_ac_index(cls.PCIE_SUBGROUP, cls.PCIE_ASPM_SETTING)
+                return val == 0
+
+            if tweak_id == "disable_usb_suspend":
+                val = cls._query_powercfg_ac_index(cls.USB_SUBGROUP, cls.USB_SUSPEND_SETTING)
+                return val == 0
 
             if tweak_id == "classic_context_menu":
                 return _reg_key_exists("HKCU", cls.CLSID_CONTEXT_PATH)
@@ -649,6 +818,26 @@ class TweaksEngine:
                 if c_bal == 0:
                     return True, "Power Plan reverted to Windows Balanced."
                 return False, f"Could not restore Balanced plan ({err_bal})."
+
+        if tweak_id == "disable_pcie_aspm":
+            ok, err = cls._set_powercfg_ac_index(cls.PCIE_SUBGROUP, cls.PCIE_ASPM_SETTING, 0 if enable else 1)
+            if ok:
+                return True, (
+                    "PCIe Link State Power Management disabled (GPU & NVMe full power)."
+                    if enable
+                    else "PCIe Link State Power Management restored to Moderate Power Savings."
+                )
+            return False, f"Could not update PCIe ASPM ({err})."
+
+        if tweak_id == "disable_usb_suspend":
+            ok, err = cls._set_powercfg_ac_index(cls.USB_SUBGROUP, cls.USB_SUSPEND_SETTING, 0 if enable else 1)
+            if ok:
+                return True, (
+                    "USB Selective Suspend disabled (zero peripheral sleep)."
+                    if enable
+                    else "USB Selective Suspend restored to Windows default."
+                )
+            return False, f"Could not update USB Selective Suspend ({err})."
 
         if tweak_id == "classic_context_menu":
             if enable:

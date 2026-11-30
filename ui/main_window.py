@@ -4,7 +4,7 @@ import ctypes
 from PyQt6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QHBoxLayout, QVBoxLayout,
     QStackedWidget, QLabel, QPushButton, QFrame, QMessageBox,
-    QSystemTrayIcon, QMenu, QDialog, QCheckBox
+    QSystemTrayIcon, QMenu, QDialog, QCheckBox, QGraphicsDropShadowEffect
 )
 from PyQt6.QtCore import Qt, QTimer, QRectF
 from PyQt6.QtGui import QFont, QColor, QIcon, QPixmap, QPainter, QBrush, QPen, QAction, QPainterPath
@@ -30,85 +30,253 @@ from ui.views.settings_view import SettingsView
 from ui.styles import COLORS, MAIN_STYLESHEET, apply_theme, get_stylesheet, build_palette
 
 class AdminPromptDialog(QDialog):
-    """Modern theme-aware dialog offering optional relaunch as Administrator when in Standard Mode."""
+    """Sleek frameless theme-aware dialog offering optional relaunch as Administrator in Standard Mode."""
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setWindowTitle("Administrator Mode Recommended")
         self.setModal(True)
-        self.setFixedWidth(470)
+        self.setWindowFlags(Qt.WindowType.Dialog | Qt.WindowType.FramelessWindowHint)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self.setFixedWidth(560)
         self.relaunch_requested = False
+        self._drag_pos = None
 
-        self.setStyleSheet(f"""
-            QDialog {{
-                background-color: {COLORS['bg_card']};
-                color: {COLORS['text_primary']};
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(12, 12, 12, 12)
+
+        card = QFrame()
+        card.setObjectName("AdminDialogCard")
+        card.setStyleSheet(f"""
+            QFrame#AdminDialogCard {{
+                background-color: {COLORS['bg_main']};
+                border: 1.5px solid {COLORS['border']};
+                border-radius: 18px;
             }}
             QLabel {{
                 border: none;
                 background: transparent;
             }}
         """)
+        shadow = QGraphicsDropShadowEffect(self)
+        shadow.setBlurRadius(28)
+        shadow.setOffset(0, 8)
+        shadow.setColor(QColor(0, 0, 0, 120 if COLORS.get("is_dark", False) else 55))
+        card.setGraphicsEffect(shadow)
+        outer.addWidget(card)
 
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(24, 22, 24, 20)
-        layout.setSpacing(14)
+        layout = QVBoxLayout(card)
+        layout.setContentsMargins(0, 0, 0, 20)
+        layout.setSpacing(0)
 
-        hdr = QHBoxLayout()
-        hdr.setSpacing(12)
-        icon_lbl = QLabel("🛡️")
-        icon_lbl.setFixedSize(44, 44)
-        icon_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        icon_lbl.setStyleSheet(f"""
+        # ---- Custom Themed Top Header Bar (eliminates white OS titlebar) ----
+        top_bar = QFrame()
+        top_bar.setObjectName("AdminTopBar")
+        top_bar.setStyleSheet(f"""
+            QFrame#AdminTopBar {{
+                background-color: {COLORS['bg_card']};
+                border-top-left-radius: 17px;
+                border-top-right-radius: 17px;
+                border-bottom: 1px solid {COLORS['border']};
+            }}
+        """)
+        tb_lay = QHBoxLayout(top_bar)
+        tb_lay.setContentsMargins(18, 11, 14, 11)
+        tb_lay.setSpacing(10)
+
+        logo_pm = MainWindow._load_logo_pixmap(22)
+        if not logo_pm.isNull():
+            lbl_logo = QLabel()
+            lbl_logo.setPixmap(logo_pm)
+            lbl_logo.setFixedSize(22, 22)
+            tb_lay.addWidget(lbl_logo)
+
+        lbl_bar_title = QLabel("Wingame")
+        lbl_bar_title.setStyleSheet(f"font-size: 13px; font-weight: 800; color: {COLORS['text_primary']};")
+        tb_lay.addWidget(lbl_bar_title)
+
+        pill_mode = QLabel("⚠ STANDARD MODE")
+        pill_mode.setStyleSheet(f"""
+            background-color: {COLORS['storage_bg']};
+            color: {COLORS['storage_fg']};
+            font-size: 10px;
+            font-weight: 800;
+            padding: 3px 9px;
+            border-radius: 7px;
+            letter-spacing: 0.4px;
+        """)
+        tb_lay.addWidget(pill_mode)
+        tb_lay.addStretch()
+
+        btn_close = QPushButton("✕")
+        btn_close.setFixedSize(28, 28)
+        btn_close.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn_close.setStyleSheet(f"""
+            QPushButton {{
+                background-color: transparent;
+                color: {COLORS['text_secondary']};
+                border: none;
+                border-radius: 8px;
+                font-size: 13px;
+                font-weight: 700;
+            }}
+            QPushButton:hover {{
+                background-color: {COLORS['danger_light']};
+                color: {COLORS['danger']};
+            }}
+        """)
+        btn_close.clicked.connect(self.reject)
+        tb_lay.addWidget(btn_close)
+        layout.addWidget(top_bar)
+
+        # ---- Main Body Content ----
+        body = QVBoxLayout()
+        body.setContentsMargins(24, 20, 24, 0)
+        body.setSpacing(14)
+
+        # Hero header
+        hero = QHBoxLayout()
+        hero.setSpacing(14)
+
+        shield_box = QLabel("🛡️")
+        shield_box.setFixedSize(54, 54)
+        shield_box.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        shield_box.setStyleSheet(f"""
             background-color: {COLORS['primary_light']};
             color: {COLORS['primary']};
-            border-radius: 12px;
-            font-size: 22px;
+            border: 1.5px solid {COLORS['primary']};
+            border-radius: 15px;
+            font-size: 26px;
         """)
-        hdr.addWidget(icon_lbl)
+        hero.addWidget(shield_box)
 
-        t_col = QVBoxLayout()
-        t_col.setSpacing(2)
-        lbl_t = QLabel("Relaunch Wingame as Administrator?")
-        lbl_t.setStyleSheet(f"font-size: 16px; font-weight: 800; color: {COLORS['text_primary']};")
-        lbl_s = QLabel("Wingame is currently running in Standard Mode.")
-        lbl_s.setStyleSheet(f"font-size: 12px; color: {COLORS['text_secondary']};")
-        t_col.addWidget(lbl_t)
-        t_col.addWidget(lbl_s)
-        hdr.addLayout(t_col, 1)
-        layout.addLayout(hdr)
-
-        lbl_body = QLabel(
-            "For the best experience, Administrator mode unlocks:\n"
-            "• Full 7-area kernel RAM Purge (Standby List & System File Cache)\n"
-            "• System-wide Windows Tweaks (HKLM) & System Restore Points\n"
-            "• Windows Services & system Startup Manager controls\n\n"
-            "You can also continue in Standard Mode and elevate anytime in Settings."
+        hero_txt = QVBoxLayout()
+        hero_txt.setSpacing(3)
+        lbl_t = QLabel("Unlock Full Gaming Performance")
+        lbl_t.setStyleSheet(f"font-size: 18px; font-weight: 900; color: {COLORS['text_primary']};")
+        lbl_s = QLabel(
+            "Windows is currently restricting deep system optimizations. "
+            "Relaunch as Administrator to unlock everything in 1 click:"
         )
-        lbl_body.setWordWrap(True)
-        lbl_body.setStyleSheet(f"font-size: 12px; color: {COLORS['text_secondary']}; line-height: 1.4;")
-        layout.addWidget(lbl_body)
+        lbl_s.setWordWrap(True)
+        lbl_s.setStyleSheet(f"font-size: 12px; color: {COLORS['text_secondary']};")
+        hero_txt.addWidget(lbl_t)
+        hero_txt.addWidget(lbl_s)
+        hero.addLayout(hero_txt, 1)
+        body.addLayout(hero)
+
+        # 3 Visual Feature Cards
+        features = [
+            (
+                "🚀", "ram_bg", "ram_fg",
+                "Maximum RAM Recovery",
+                "Deep Standby List & System File Cache purge for smoother FPS and zero stutter.",
+            ),
+            (
+                "⚡", "tweaks_bg", "tweaks_fg",
+                "All 40 Windows Tweaks",
+                "Unlock gaming, low-latency & network tweaks with 1-click System Restore backup.",
+            ),
+            (
+                "🛠️", "cpu_bg", "cpu_fg",
+                "Full Startup & Services Control",
+                "Disable stubborn system startup apps & heavy background services permanently.",
+            ),
+        ]
+        for emoji, bg_k, fg_k, f_title, f_desc in features:
+            fcard = QFrame()
+            fcard.setObjectName("AdminFeatCard")
+            fcard.setStyleSheet(f"""
+                QFrame#AdminFeatCard {{
+                    background-color: {COLORS['bg_card']};
+                    border: 1px solid {COLORS['border']};
+                    border-radius: 12px;
+                }}
+            """)
+            flay = QHBoxLayout(fcard)
+            flay.setContentsMargins(12, 10, 14, 10)
+            flay.setSpacing(12)
+
+            fic = QLabel(emoji)
+            fic.setFixedSize(36, 36)
+            fic.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            fic.setStyleSheet(f"""
+                background-color: {COLORS[bg_k]};
+                color: {COLORS[fg_k]};
+                border-radius: 10px;
+                font-size: 17px;
+            """)
+            flay.addWidget(fic)
+
+            ftxt = QVBoxLayout()
+            ftxt.setSpacing(1)
+            lt = QLabel(f_title)
+            lt.setStyleSheet(f"font-size: 13px; font-weight: 800; color: {COLORS['text_primary']};")
+            ld = QLabel(f_desc)
+            ld.setWordWrap(True)
+            ld.setStyleSheet(f"font-size: 11px; color: {COLORS['text_secondary']};")
+            ftxt.addWidget(lt)
+            ftxt.addWidget(ld)
+            flay.addLayout(ftxt, 1)
+            body.addWidget(fcard)
+
+        # Options container
+        opt_card = QFrame()
+        opt_card.setObjectName("AdminOptCard")
+        opt_card.setStyleSheet(f"""
+            QFrame#AdminOptCard {{
+                background-color: {COLORS['bg_card']};
+                border: 1px solid {COLORS['border']};
+                border-radius: 10px;
+            }}
+        """)
+        opt_lay = QVBoxLayout(opt_card)
+        opt_lay.setContentsMargins(14, 10, 14, 10)
+        opt_lay.setSpacing(8)
 
         self.chk_autostart = QCheckBox("🚀 Start Wingame automatically with Windows (minimized)")
-        self.chk_autostart.setStyleSheet(f"font-size: 12px; color: {COLORS['text_primary']}; font-weight: 600;")
+        self.chk_autostart.setStyleSheet(f"font-size: 12px; color: {COLORS['text_primary']}; font-weight: 700;")
         self.chk_autostart.setVisible(not StartupEngine.is_run_at_startup())
-        layout.addWidget(self.chk_autostart)
+        opt_lay.addWidget(self.chk_autostart)
 
-        self.chk_dont_ask = QCheckBox("Don't ask me again")
+        self.chk_dont_ask = QCheckBox("Don't show this prompt again at startup")
         self.chk_dont_ask.setStyleSheet(f"font-size: 12px; color: {COLORS['text_secondary']}; font-weight: 600;")
-        layout.addWidget(self.chk_dont_ask)
+        opt_lay.addWidget(self.chk_dont_ask)
+        body.addWidget(opt_card)
 
+        # Action Buttons
         btn_row = QHBoxLayout()
         btn_row.setSpacing(10)
-        btn_std = AnimatedButton("Continue in Standard Mode", variant="secondary", compact=True)
-        btn_std.setFixedHeight(36)
+        btn_std = AnimatedButton("Stay in Standard Mode", variant="secondary", compact=True)
+        btn_std.setFixedHeight(40)
         btn_std.clicked.connect(self.reject)
         btn_row.addWidget(btn_std, 1)
 
-        btn_admin = AnimatedButton("🛡️ Relaunch as Admin", variant="primary", compact=True)
-        btn_admin.setFixedHeight(36)
+        btn_admin = AnimatedButton("🛡️ Relaunch as Administrator", variant="primary", compact=True)
+        btn_admin.setFixedHeight(40)
         btn_admin.clicked.connect(self._on_relaunch)
         btn_row.addWidget(btn_admin, 1)
-        layout.addLayout(btn_row)
+        body.addLayout(btn_row)
+
+        lbl_foot = QLabel("You can also elevate or change startup settings anytime in Settings.")
+        lbl_foot.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        lbl_foot.setStyleSheet(f"font-size: 11px; color: {COLORS['text_muted']};")
+        body.addWidget(lbl_foot)
+
+        layout.addLayout(body)
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._drag_pos = event.globalPosition().toPoint() - self.frameGeometry().topLeft()
+            event.accept()
+
+    def mouseMoveEvent(self, event):
+        if self._drag_pos is not None and event.buttons() & Qt.MouseButton.LeftButton:
+            self.move(event.globalPosition().toPoint() - self._drag_pos)
+            event.accept()
+
+    def mouseReleaseEvent(self, event):
+        self._drag_pos = None
+        super().mouseReleaseEvent(event)
 
     def _on_relaunch(self):
         self.relaunch_requested = True

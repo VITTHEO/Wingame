@@ -27,7 +27,7 @@
 
 <br />
 
-*All-in-one gaming performance dashboard, kernel-level RAM cleaner, 30 reversible Windows tweaks, redesigned Game Booster, and continuous Auto-Killer.*
+*All-in-one gaming performance dashboard, kernel-level RAM cleaner, 40 reversible Windows tweaks, redesigned Game Booster, and continuous Auto-Killer.*
 
 </div>
 
@@ -49,7 +49,12 @@
   <img src="docs/screenshots/dashboard_dark.png" alt="Wingame Dashboard Dark" width="49%" />
 </p>
 
-### 30 Reversible Windows Tweaks & Debloat (Purple Theme)
+### Redesigned Game Booster & Library (Dark Theme)
+<p align="center">
+  <img src="docs/screenshots/game_booster.png" alt="Wingame Game Booster" width="90%" />
+</p>
+
+### 40 Reversible Windows Tweaks & Debloat (Purple Theme)
 <p align="center">
   <img src="docs/screenshots/tweaks.png" alt="Wingame Windows Tweaks" width="90%" />
 </p>
@@ -59,14 +64,14 @@
   <img src="docs/screenshots/cleaner.png" alt="Wingame Cleaner" width="90%" />
 </p>
 
-### Settings, 5 Live Themes, Global Hotkeys & Crash Diagnostics
+### Settings, 5 Live Themes, Global Hotkeys & Crash Diagnostics (Light Theme)
 <p align="center">
   <img src="docs/screenshots/settings.png" alt="Wingame Settings" width="90%" />
 </p>
 
 ---
 
-## ✨ Key Features (`BETA-0.17A`)
+## ✨ Key Features (`BETA-0.18A`)
 
 ### 📊 Real-Time Hardware Dashboard
 - Live **CPU, GPU, RAM, OS, and Storage** cards with animated circular gauges and **60-second sparkline history graphs**.
@@ -85,12 +90,12 @@
   7. Modified File Cache (`DeviceIoControl` + `FlushFileBuffers`)
 - Automated RAM cleaner triggers by **RAM % threshold** or **periodic timer**.
 
-### ⚡ 30 Reversible Windows Tweaks & Debloat
+### ⚡ 40 Reversible Windows Tweaks & Debloat
 Inspired by **Sparkle**, **RyTuneX**, and **Winhance** — every tweak reads its live state from Windows and can be reverted cleanly:
-- **🎮 Gaming (10)**: Ultimate Performance Power Plan, Game Mode, Disable Xbox GameDVR, HAGS, MMCSS High Priority, 1:1 Raw Mouse Aim, Disable Fullscreen Optimizations, **Disable Multi-Plane Overlay (MPO)**, **Foreground Game CPU Scheduling (`Win32PrioritySeparation 0x26`)**, **Disable Xbox Game Bar Overlay & Controller Hooks**.
-- **🔒 Privacy & Debloat (7)**: Disable Telemetry, Disable Ads & Silent Bloatware, Disable Bing Start Search, Disable Copilot & AI Recall, Disable UWP Background Apps, Disable Activity History, **Disable Lock Screen Ads & Fun Facts**.
-- **⚡ System & UI (9)**: Disable CPU Power Throttling, Classic Windows 10 Context Menu, Zero Menu Delay, Disable Sticky Keys Popups, Disable Hibernation, Disable NTFS Last-Access Writes, **Disable Windows Fast Startup (Clean Boot)**, **Disable Transparency & Blur Effects**, **Show File Extensions in Explorer**.
-- **🌐 Network & Ping (4)**: Disable Network Throttling Index, Disable Nagle's Algorithm (`TCPNoDelay` / `TcpAckFrequency`), Disable P2P Delivery Optimization, **Disable Negative DNS Caching**.
+- **🎮 Gaming (14)**: Ultimate Performance Power Plan, Game Mode, Disable Xbox GameDVR, HAGS, MMCSS High Priority, 1:1 Raw Mouse Aim, Disable Fullscreen Optimizations, Disable Multi-Plane Overlay (MPO), Foreground Game CPU Scheduling (`0x26`), Disable Xbox Game Bar Overlay & Controller Hooks, **Disable PCIe Link State Power Management (ASPM)**, **Disable USB Selective Suspend**, **Low-Latency Mouse & Keyboard Input Queue**, **Disable Windows Error Reporting & Freeze Popups**.
+- **🔒 Privacy & Debloat (9)**: Disable Telemetry, Disable Ads & Silent Bloatware, Disable Bing Start Search, Disable Copilot & AI Recall, Disable UWP Background Apps, Disable Activity History, Disable Lock Screen Ads & Fun Facts, **Disable Taskbar Widgets & News (WebView2)**, **Disable Microsoft Edge Startup Boost & Background**.
+- **⚡ System & UI (11)**: Disable CPU Power Throttling, Classic Windows 10 Context Menu, Zero Menu Delay, Disable Sticky Keys Popups, Disable Hibernation, Disable NTFS Last-Access Writes, Disable Windows Fast Startup (Clean Boot), Disable Transparency & Blur Effects, Show File Extensions in Explorer, **Enable 'End Task' in Taskbar Right-Click**, **Disable Window Minimize/Maximize Animations**.
+- **🌐 Network & Ping (6)**: Disable Network Throttling Index, Disable Nagle's Algorithm (`TCPNoDelay` / `TcpAckFrequency`), Disable P2P Delivery Optimization, Disable Negative DNS Caching, **Remove 20% Windows QoS Bandwidth Reserve**, **Fast TCP Socket Recycling (`MaxUserPort` / `TcpTimedWaitDelay`)**.
 - Includes **🛡️ Windows System Restore Point** creation, **1-Click Gaming / Privacy Presets**, and **↩️ Revert All**.
 
 ### 🧹 Advanced Gaming & Disk Cleaners
@@ -124,7 +129,7 @@ Inspired by **Sparkle**, **RyTuneX**, and **Winhance** — every tweak reads its
 - Signed by Microsoft with automatic Store updates and standard-user (`asInvoker`) execution (no UAC prompt on startup).
 
 ### Option 2 — GitHub Windows Installer (Full Admin Kernel Features)
-Download **`Wingame_Installer.exe`** from the [Latest Release (`BETA-0.17A`)](https://github.com/VITTHEO/Wingame/releases/latest) and run it:
+Download **`Wingame_Installer.exe`** from the [Latest Release (`BETA-0.18A`)](https://github.com/VITTHEO/Wingame/releases/latest) and run it:
 - Installs cleanly to `C:\Program Files (x86)\VIT THEO\Wingame` (fast `--onedir` build with full Administrator kernel RAM purge & `HKLM` tweaks).
 - Optional automatic Windows startup (`--minimized`), Desktop & Start Menu shortcuts, built-in Uninstaller, and **GitHub Update Checker**.
 
@@ -164,4 +169,3 @@ Or simply double-click **`lancer_wingames.bat`**.
 ## 📄 License
 
 This project is licensed under the **GNU General Public License v3.0 (GPL-3.0)** — see the [GNU GPL v3.0 license](https://www.gnu.org/licenses/gpl-3.0.html) for full details.
-
