@@ -4,7 +4,7 @@
 
 # Wingame
 
-**Modern Windows 10/11 Gaming & Hardware Optimizer (`BETA-0.17A`)**
+**Modern Windows 10/11 Gaming & Hardware Optimizer (`BETA-0.18A`)**
 
 [![Windows](https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011-0078D6?style=for-the-badge&logo=windows)](https://www.microsoft.com/windows)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
