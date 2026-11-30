@@ -164,3 +164,4 @@ Or simply double-click **`lancer_wingames.bat`**.
 ## 📄 License
 
 This project is licensed under the **GNU General Public License v3.0 (GPL-3.0)** — see the [GNU GPL v3.0 license](https://www.gnu.org/licenses/gpl-3.0.html) for full details.
+
