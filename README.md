@@ -1,21 +1,33 @@
 <div align="center">
 
-<img src="docs/screenshots/Wingame-logo.png" alt="WinGame Logo" width="240" />
+<img src="docs/screenshots/Wingame-logo.png" alt="Wingame Logo" width="220" />
 
 # Wingame
 
-**Modern Windows 10/11 Gaming & Hardware Optimizer**
+**Modern Windows 10/11 Gaming & Hardware Optimizer (`BETA-0.17A`)**
 
 [![Windows](https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011-0078D6?style=for-the-badge&logo=windows)](https://www.microsoft.com/windows)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
 [![PyQt6](https://img.shields.io/badge/UI-PyQt6-41CD52?style=for-the-badge&logo=qt&logoColor=white)](https://www.riverbankcomputing.com/software/pyqt/)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg?style=for-the-badge)](https://www.gnu.org/licenses/gpl-3.0)
 
+[![Microsoft Store](https://img.shields.io/badge/Microsoft%20Store-Download-0078D4?style=for-the-badge&logo=microsoftstore&logoColor=white)](https://apps.microsoft.com/detail/9NCQNRZ9NKRR)
+[![Website](https://img.shields.io/badge/Website-ez.websr.gg%2Fwingame-8B5CF6?style=for-the-badge&logo=googlechrome&logoColor=white)](https://ez.websr.gg/wingame/)
+[![Live Stats](https://img.shields.io/badge/Live%20Stats-Online-10B981?style=for-the-badge&logo=statuspage&logoColor=white)](https://ez.websr.gg/wingame/stats/)
+
 ![Views](https://komarev.com/ghpvc/?username=VITTHEO-Wingame&label=VIEWS&color=8B5CF6&style=for-the-badge)
 [![Downloads](https://img.shields.io/github/downloads/VITTHEO/Wingame/total?style=for-the-badge&color=10B981&logo=github)](https://github.com/VITTHEO/Wingame/releases)
 [![Stars](https://img.shields.io/github/stars/VITTHEO/Wingame?style=for-the-badge&color=F59E0B&logo=github)](https://github.com/VITTHEO/Wingame/stargazers)
 
-*All-in-one gaming performance dashboard, kernel-level RAM cleaner, reversible Windows tweaker, game booster, and continuous auto-killer.*
+<br />
+
+<a href="https://apps.microsoft.com/detail/9NCQNRZ9NKRR">
+  <img src="https://get.microsoft.com/images/en-us%20dark.svg" alt="Get Wingame from Microsoft Store" width="220" />
+</a>
+
+<br />
+
+*All-in-one gaming performance dashboard, kernel-level RAM cleaner, 30 reversible Windows tweaks, redesigned Game Booster, and continuous Auto-Killer.*
 
 </div>
 
@@ -23,38 +35,38 @@
 
 ## 🎬 Demos
 
-### WinGame — Presentation & Short 9x16
+### Wingame — Presentation & Short 9x16
 
 | Presentation (16:9) | Short (9:16) |
 | :---: | :---: |
-| [![WinGame Presentation](https://img.youtube.com/vi/7R1BejNScWg/hqdefault.jpg)](https://www.youtube.com/watch?v=7R1BejNScWg) | [![WinGame Short 9x16](https://img.youtube.com/vi/CXWxTwlHdJk/hqdefault.jpg)](https://www.youtube.com/shorts/CXWxTwlHdJk) |
+| [![Wingame Presentation](https://img.youtube.com/vi/7R1BejNScWg/hqdefault.jpg)](https://www.youtube.com/watch?v=7R1BejNScWg) | [![Wingame Short 9x16](https://img.youtube.com/vi/CXWxTwlHdJk/hqdefault.jpg)](https://www.youtube.com/shorts/CXWxTwlHdJk) |
 
 ## 📸 Screenshots
 
-### Dashboard — Sparkle Light & Midnight Dark
+### Dashboard — Light & Dark Themes
 <p align="center">
-  <img src="docs/screenshots/dashboard_light.png" alt="WinGame Dashboard Light" width="49%" />
-  <img src="docs/screenshots/dashboard_dark.png" alt="WinGame Dashboard Dark" width="49%" />
+  <img src="docs/screenshots/dashboard_light.png" alt="Wingame Dashboard Light" width="49%" />
+  <img src="docs/screenshots/dashboard_dark.png" alt="Wingame Dashboard Dark" width="49%" />
 </p>
 
-### Windows Tweaks & Debloat (Cyber Neon Theme)
+### 30 Reversible Windows Tweaks & Debloat (Purple Theme)
 <p align="center">
-  <img src="docs/screenshots/tweaks.png" alt="WinGame Windows Tweaks" width="90%" />
+  <img src="docs/screenshots/tweaks.png" alt="Wingame Windows Tweaks" width="90%" />
 </p>
 
-### Dual-Tier RAM Cleaner & Gaming Disk Cleaners (Midnight Dark)
+### Dual-Tier RAM Cleaner & Gaming Disk Cleaners (Dark Theme)
 <p align="center">
-  <img src="docs/screenshots/cleaner.png" alt="WinGame Cleaner" width="90%" />
+  <img src="docs/screenshots/cleaner.png" alt="Wingame Cleaner" width="90%" />
 </p>
 
-### Settings, 5 Live Themes & Global Hotkeys
+### Settings, 5 Live Themes, Global Hotkeys & Crash Diagnostics
 <p align="center">
-  <img src="docs/screenshots/settings.png" alt="WinGame Settings" width="90%" />
+  <img src="docs/screenshots/settings.png" alt="Wingame Settings" width="90%" />
 </p>
 
 ---
 
-## ✨ Key Features
+## ✨ Key Features (`BETA-0.17A`)
 
 ### 📊 Real-Time Hardware Dashboard
 - Live **CPU, GPU, RAM, OS, and Storage** cards with animated circular gauges and **60-second sparkline history graphs**.
@@ -73,42 +85,53 @@
   7. Modified File Cache (`DeviceIoControl` + `FlushFileBuffers`)
 - Automated RAM cleaner triggers by **RAM % threshold** or **periodic timer**.
 
-### ⚡ 22 Reversible Windows Tweaks & Debloat
+### ⚡ 30 Reversible Windows Tweaks & Debloat
 Inspired by **Sparkle**, **RyTuneX**, and **Winhance** — every tweak reads its live state from Windows and can be reverted cleanly:
-- **🎮 Gaming**: Ultimate Performance Power Plan, Game Mode, Disable Xbox GameDVR, HAGS, MMCSS High Priority, 1:1 Raw Mouse Aim, Disable Fullscreen Optimizations.
-- **🔒 Privacy & Debloat**: Disable Telemetry, Disable Ads & Silent Bloatware, Disable Bing Start Search, Disable Copilot & AI Recall, Disable UWP Background Apps, Disable Activity History.
-- **⚡ System & UI**: Disable CPU Power Throttling, Classic Windows 10 Context Menu, Zero Menu Delay, Disable Sticky Keys Popups, Disable Hibernation, Disable NTFS Last-Access Writes.
-- **🌐 Network & Ping**: Disable Network Throttling Index, Disable Nagle's Algorithm (`TCPNoDelay` / `TcpAckFrequency`), Disable P2P Delivery Optimization.
+- **🎮 Gaming (10)**: Ultimate Performance Power Plan, Game Mode, Disable Xbox GameDVR, HAGS, MMCSS High Priority, 1:1 Raw Mouse Aim, Disable Fullscreen Optimizations, **Disable Multi-Plane Overlay (MPO)**, **Foreground Game CPU Scheduling (`Win32PrioritySeparation 0x26`)**, **Disable Xbox Game Bar Overlay & Controller Hooks**.
+- **🔒 Privacy & Debloat (7)**: Disable Telemetry, Disable Ads & Silent Bloatware, Disable Bing Start Search, Disable Copilot & AI Recall, Disable UWP Background Apps, Disable Activity History, **Disable Lock Screen Ads & Fun Facts**.
+- **⚡ System & UI (9)**: Disable CPU Power Throttling, Classic Windows 10 Context Menu, Zero Menu Delay, Disable Sticky Keys Popups, Disable Hibernation, Disable NTFS Last-Access Writes, **Disable Windows Fast Startup (Clean Boot)**, **Disable Transparency & Blur Effects**, **Show File Extensions in Explorer**.
+- **🌐 Network & Ping (4)**: Disable Network Throttling Index, Disable Nagle's Algorithm (`TCPNoDelay` / `TcpAckFrequency`), Disable P2P Delivery Optimization, **Disable Negative DNS Caching**.
 - Includes **🛡️ Windows System Restore Point** creation, **1-Click Gaming / Privacy Presets**, and **↩️ Revert All**.
 
 ### 🧹 Advanced Gaming & Disk Cleaners
 - **🔍 Scan Reclaimable Space** before cleaning with per-category size badges.
 - Cleans **Windows Temp**, **DirectX / NVIDIA / AMD Shader Cache**, **Windows Update Download Cache**, **Prefetch**, **Recycle Bin**, and **DNS Cache**.
 
-### 🎮 Game Booster, Auto-Killer, Startup & Services
-- **Game Booster**: Auto-detects Steam / Riot / local games and boosts CPU priority & cleans RAM on game launch.
-- **Auto-Killer**: Ultra-fast configurable background loop (default `250 ms`) with PID immunity & process-tree termination.
+### 🎮 Redesigned Game Booster, Auto-Killer, Startup & Services
+- **Game Booster**: Modern theme-aware library supporting **Steam, Riot Games, Epic Games & Local games** with crisp auto-cropped game icons, per-game CPU priority & RAM clean profiles, and a **Game Watcher ON / OFF** toggle.
+- **Auto-Killer**: Ultra-fast configurable background loop (default `250 ms`) with PID immunity, process-tree termination, and **automatic `explorer.exe` recovery** whenever paused or exited.
 - **Startup & Services Managers**: Inspect, toggle, or blacklist startup entries and Windows services.
 
-### 🎨 5 Live Themes, Native DWM Titlebar, System Tray & Global Hotkeys
-- **5 Instant Themes**: `☀️ Sparkle Light`, `🌙 Midnight Dark`, `⚡ Cyber Neon`, `🌲 Emerald Pro`, `🔥 Crimson Esports` — including native Windows 11 DWM titlebar theming.
-- **System Tray & Boot Startup**: Minimizes cleanly to the Windows tray near the clock and supports `--minimized` auto-start with Windows.
-- **Global Gaming Hotkeys**:
+### 🎨 5 Live Themes, Native Win32 Global Hotkeys & Crash Logger
+- **5 Instant Themes**: `☀️ Light`, `🌙 Dark`, `🟣 Purple`, `🟢 Mint`, `🔴 Red` — with native Windows 11 DWM titlebar theming and synced popups.
+- **Native Win32 Global Hotkeys** *(with instant Windows Toast notifications)*:
   - `Ctrl + Shift + R` — Deep Industrial RAM Purge
   - `Ctrl + Shift + Q` — Quick RAM Clean
   - `Ctrl + Shift + K` — Toggle Auto-Killer
+- **🩺 Crash Logger & 1-Click Diagnostic Report**: Rotating logs in `%APPDATA%\VIT THEO\Wingame\logs\wingame.log` with **Open Logs** and **Copy Bug Report** buttons in **Settings**.
+- **📊 Privacy-First Anonymous Stats**: Optional launch/online ping to [ez.websr.gg/wingame/stats](https://ez.websr.gg/wingame/stats/) (version, Windows edition, 2-letter country code, anonymous SHA-256 ID — zero IPs or personal data stored; 1-click opt-out in **Settings** and respects `DO_NOT_TRACK=1`).
 
 ---
 
 ## 🚀 Installation & Usage
 
-### Option 1 — Windows Installer (Recommended)
-Download **`WinGame_Installer.exe`** from the [Latest Release](https://github.com/VITTHEO/Wingame/releases/latest) and run it:
-- Installs cleanly to `C:\Program Files (x86)\VIT THEO\Wingame` (fast `--onedir` build).
-- Optional automatic Windows startup (minimized), Desktop & Start Menu shortcuts, and built-in Uninstaller.
-- Built-in **GitHub Update Checker** notifies you automatically when new versions drop.
+### Option 1 — Microsoft Store (Signed & Auto-Updated)
+<a href="https://apps.microsoft.com/detail/9NCQNRZ9NKRR">
+  <img src="https://get.microsoft.com/images/en-us%20dark.svg" alt="Get Wingame from Microsoft Store" width="190" />
+</a>
 
-### Option 2 — Run from Source
+- Install directly from the **[Microsoft Store (`9NCQNRZ9NKRR`)](https://apps.microsoft.com/detail/9NCQNRZ9NKRR)**.
+- Signed by Microsoft with automatic Store updates and standard-user (`asInvoker`) execution (no UAC prompt on startup).
+
+### Option 2 — GitHub Windows Installer (Full Admin Kernel Features)
+Download **`Wingame_Installer.exe`** from the [Latest Release (`BETA-0.17A`)](https://github.com/VITTHEO/Wingame/releases/latest) and run it:
+- Installs cleanly to `C:\Program Files (x86)\VIT THEO\Wingame` (fast `--onedir` build with full Administrator kernel RAM purge & `HKLM` tweaks).
+- Optional automatic Windows startup (`--minimized`), Desktop & Start Menu shortcuts, built-in Uninstaller, and **GitHub Update Checker**.
+
+### Option 3 — Portable Edition
+Download **`Wingame_Portable_BETA-0.17A.zip`** from the [Latest Release](https://github.com/VITTHEO/Wingame/releases/latest), extract, and run **`Wingame.exe`**.
+
+### Option 4 — Run from Source
 #### Prerequisites
 - **Windows 10 / 11** (64-bit recommended)
 - **Python 3.10+**
@@ -121,19 +144,20 @@ cd Wingame
 # 2. Install dependencies
 pip install -r requirements.txt
 
-# 3. Run WinGame (auto-requests Administrator privileges for full kernel RAM purge & tweaks)
+# 3. Run Wingame (auto-requests Administrator privileges for full kernel RAM purge & tweaks)
 python main.py
 ```
 Or simply double-click **`lancer_wingames.bat`**.
 
-> **Why Administrator privileges?**
-> Windows requires `SeProfileSingleProcessPrivilege` and `SeIncreaseQuotaPrivilege` for kernel-level Standby List & System File Cache purging, as well as HKLM Registry tweaks and `nvidia-smi` telemetry.
+> **Why Administrator privileges on the GitHub build?**
+> Windows requires `SeProfileSingleProcessPrivilege` and `SeIncreaseQuotaPrivilege` for kernel-level Standby List & System File Cache purging, as well as `HKLM` Registry tweaks and `nvidia-smi` telemetry.
 
 ---
 
 ## 🙏 Credits & Open-Source Attribution
 
 - **[WinMemoryCleaner](https://github.com/IgorMundstein/WinMemoryCleaner)** by **Igor Mundstein** (GPL-3.0) — The native NT memory purging engine in [`core/winmemorycleaner.py`](core/winmemorycleaner.py) is a direct Python port of WinMemoryCleaner's `ComputerService.cs`, `Constants.cs`, and `Structs.cs`.
+- **[App-Stats-Tracker](https://github.com/VITTHEO/App-Stats-Tracker)** by **VITTHEO** (MIT) — Lightweight privacy-first anonymous analytics dashboard & Python SDK.
 
 ---
 

@@ -25,7 +25,7 @@ class _RestorePointWorker(QThread):
 
 
 class TweakStatCard(QFrame):
-    """Compact KPI metric card matching WinGame's Sparkle style."""
+    """Compact KPI metric card matching Wingame's Sparkle style."""
     def __init__(self, title: str, initial_val: str, subtitle: str, bg_color: str, fg_color: str, icon_symbol: str, parent=None):
         super().__init__(parent)
         self.setObjectName("TweakStatCard")
@@ -461,7 +461,7 @@ class TweaksView(QWidget):
         if fail_cnt == 0:
             self._show_toast(f"✓ {label} applied successfully ({ok_cnt} tweaks enabled)!", is_error=False)
         else:
-            self._show_toast(f"⚠️ {label}: {ok_cnt} applied, {fail_cnt} failed (ensure WinGame runs as Administrator).", is_error=True)
+            self._show_toast(f"⚠️ {label}: {ok_cnt} applied, {fail_cnt} failed (ensure Wingame runs as Administrator).", is_error=True)
 
     def _confirm_revert_all(self):
         reply = QMessageBox.question(

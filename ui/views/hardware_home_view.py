@@ -8,6 +8,7 @@ from PyQt6.QtGui import QFont, QColor
 from core.hardware_engine import HardwareEngine
 from core.optimizer import SystemOptimizer
 from core.tweaks_engine import TweaksEngine
+from config import ConfigManager
 from ui.animated_widgets import AnimatedButton, CircularGauge, LiveSparklineWidget
 from ui.styles import COLORS
 
@@ -285,7 +286,7 @@ class HardwareHomeView(QWidget):
         self.card_tweaks.meta_layout.addSpacing(6)
         self.card_tweaks.meta_layout.addLayout(tw_row)
         grid.addWidget(self.card_tweaks, 1, 2)
-        self._tweaks_summary_str = "0 / 22 Applied"
+        self._tweaks_summary_str = "0 / 30 Applied"
         self.refresh_tweaks_summary()
 
         grid.setColumnStretch(0, 1)
@@ -436,7 +437,10 @@ class HardwareHomeView(QWidget):
 
         # 6. Tweaks / Booster
         self.card_tweaks.lbl_field1_val.setText(self._tweaks_summary_str)
-        self.card_tweaks.lbl_field2_val.setText("Auto-Detect Active (250 ms)")
+        watcher_on = ConfigManager().get("game_watcher_enabled", False)
+        self.card_tweaks.lbl_field2_val.setText(
+            "Auto-Detect Active" if watcher_on else "Paused (Manual Mode)"
+        )
 
     def refresh_tweaks_summary(self):
         try:

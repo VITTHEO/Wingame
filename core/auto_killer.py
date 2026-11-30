@@ -4,12 +4,15 @@ from datetime import datetime
 from PyQt6.QtCore import QThread, pyqtSignal, QMutex, QMutexLocker
 import psutil
 from config import ConfigManager, PROTECTED_PROCESSES
+from core.optimizer import SystemOptimizer
+from core.logger_engine import get_logger
 
 class AutoKillerWorker(QThread):
     # Signals
     process_killed = pyqtSignal(str, int, bool, str, str) # name, pid, success, message, time_str
     stats_updated = pyqtSignal(int, int) # total_killed, scan_count
     status_changed = pyqtSignal(bool) # is_running
+    explorer_restored = pyqtSignal(str) # message when explorer.exe had to be relaunched
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -27,8 +30,14 @@ class AutoKillerWorker(QThread):
 
     def set_active(self, active: bool):
         with QMutexLocker(self.mutex):
-            self._is_active = active
-        self.status_changed.emit(active)
+            self._is_active = bool(active)
+        self.status_changed.emit(bool(active))
+        if not active:
+            # Whenever Auto-Killer is turned OFF, verify explorer.exe is running and relaunch if missing
+            res = SystemOptimizer.ensure_explorer_running()
+            if res.get("restored"):
+                get_logger().info("[AutoKiller] %s", res.get("output"))
+                self.explorer_restored.emit(res.get("output", "Windows Explorer restored automatically."))
 
     def is_active(self) -> bool:
         with QMutexLocker(self.mutex):
@@ -36,7 +45,7 @@ class AutoKillerWorker(QThread):
 
     def set_interval(self, interval_ms: int):
         with QMutexLocker(self.mutex):
-            self.interval_ms = max(200, interval_ms)
+            self.interval_ms = max(50, interval_ms)
         self.config_mgr.set("auto_kill_interval_ms", self.interval_ms)
 
     def reload_blacklist(self):
@@ -51,7 +60,10 @@ class AutoKillerWorker(QThread):
     def stop(self):
         with QMutexLocker(self.mutex):
             self._stop_requested = True
+            self._is_active = False
         self.wait(2000)
+        # Never leave the user without Windows Explorer on exit
+        SystemOptimizer.ensure_explorer_running()
 
     def _get_immune_pids(self, targets: set[str]) -> set[int]:
         """Returns PIDs of this application and direct launcher processes that must never be terminated."""

@@ -1,6 +1,9 @@
 {
     "auto_kill_interval_ms": 200,
     "auto_kill_enabled": false,
+    "game_watcher_enabled": true,
+    "anonymous_stats_enabled": true,
+    "dismiss_admin_prompt": false,
     "kill_children": true,
     "blacklist": [
         "OneDrive.exe",
@@ -125,7 +128,7 @@
     },
     "auto_ram_threshold_enabled": false,
     "auto_ram_threshold_percent": 80,
-    "auto_ram_timer_enabled": false,
+    "auto_ram_timer_enabled": true,
     "auto_ram_timer_val": 5,
     "auto_ram_timer_unit": "Seconds",
     "auto_ram_timer_seconds": 5,
@@ -133,5 +136,6 @@
     "minimize_to_tray": true,
     "show_notifications": true,
     "skip_splash": false,
-    "theme": "cyber_neon"
+    "theme": "cyber_neon",
+    "github_repo": "VITTHEO/Wingame"
 }

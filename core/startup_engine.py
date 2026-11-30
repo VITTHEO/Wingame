@@ -1,34 +1,67 @@
 import os
 import re
-import glob
+import sys
+import time
+import struct
+import ctypes
 import winreg
 import subprocess
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Any
+
+
+_MSIX_PFN = "VITTHEO.Wingame_yjmtm3rpw8mhy"
+_MSIX_TASK_ID = "WingameStartupTask"
+_MSIX_STARTUP_REG = rf"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\SystemAppData\{_MSIX_PFN}\{_MSIX_TASK_ID}"
+
+
+def _hidden_subprocess_kwargs() -> Dict[str, Any]:
+    si = subprocess.STARTUPINFO()
+    si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+    si.wShowWindow = 0  # SW_HIDE
+    return {
+        "creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000),
+        "startupinfo": si,
+    }
+
+
+def is_running_as_msix() -> bool:
+    """Returns True if Wingame is running inside a Microsoft Store (MSIX) package."""
+    try:
+        if getattr(sys, "frozen", False):
+            if os.path.exists(os.path.join(os.path.dirname(sys.executable), "store_build.flag")):
+                return True
+        length = ctypes.c_uint32(0)
+        rc = ctypes.windll.kernel32.GetCurrentPackageFullName(ctypes.byref(length), None)
+        return rc in (0, 122)
+    except Exception:
+        return False
+
+
+def _windows_filetime_now() -> int:
+    """Current UTC timestamp in 100-nanosecond intervals since 1601-01-01 (Windows FILETIME)."""
+    return int((time.time() + 11644473600) * 10_000_000)
+
 
 def extract_clean_path(raw_command: str) -> str:
     """Extracts the actual executable path from a command line string."""
     if not raw_command:
         return ""
     raw = raw_command.strip()
-    
-    # Handle quoted path: "C:\path\to\app.exe" --arg
+
     if raw.startswith('"'):
         end_idx = raw.find('"', 1)
         if end_idx != -1:
-            candidate = raw[1:end_idx]
-            return os.path.expandvars(candidate)
+            return os.path.expandvars(raw[1:end_idx])
 
-    # Handle unquoted path: split at arguments or .exe
     match = re.search(r'([a-zA-Z]:\\[^/\:\*\?\"\<\>\|]+\.exe)', raw, re.IGNORECASE)
     if match:
         return os.path.expandvars(match.group(1))
 
-    # Fallback to first token
     parts = raw.split()
     if parts:
-        candidate = os.path.expandvars(parts[0])
-        return candidate
+        return os.path.expandvars(parts[0])
     return raw
+
 
 def resolve_fallback_path(app_name: str) -> str:
     """Finds shortcut or binary path for apps found in StartupApproved without direct Run values."""
@@ -39,7 +72,7 @@ def resolve_fallback_path(app_name: str) -> str:
     ]
     for sdir in start_dirs:
         if os.path.exists(sdir):
-            for root, dirs, files in os.walk(sdir):
+            for root, _dirs, files in os.walk(sdir):
                 for f in files:
                     if f.lower().endswith(".lnk") and clean in f.lower():
                         return os.path.join(root, f)
@@ -56,132 +89,148 @@ def resolve_fallback_path(app_name: str) -> str:
             return c
     return ""
 
+
 class StartupEngine:
     @staticmethod
     def get_startup_apps() -> List[Dict[str, Any]]:
         """
-        Discovers all startup applications across registry run keys,
-        StartupApproved states, and user/common startup folders.
+        Discovers all startup applications across Registry Run keys, WOW6432Node Run32,
+        StartupApproved states, and User/Common Startup folders using exact Windows Task Manager rules.
         """
-        apps = {}
+        apps: Dict[tuple, Dict[str, Any]] = {}
 
-        # 1. Inspect StartupApproved state maps first
-        approved_states = {}
+        # 1. Inspect ALL StartupApproved state maps (using 64-bit registry view)
+        approved_states: Dict[tuple, Dict[str, Any]] = {}
         approved_locations = [
             (winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run", "HKCU Run"),
             (winreg.HKEY_LOCAL_MACHINE, r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run", "HKLM Run"),
-            (winreg.HKEY_LOCAL_MACHINE, r"Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run", "WOW64 Run"),
+            (winreg.HKEY_LOCAL_MACHINE, r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run32", "WOW64 Run"),
             (winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\StartupFolder", "User Startup Folder"),
             (winreg.HKEY_LOCAL_MACHINE, r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\StartupFolder", "Common Startup Folder"),
         ]
 
         for hive, subkey, loc_name in approved_locations:
             try:
-                key = winreg.OpenKey(hive, subkey)
-                i = 0
-                while True:
-                    try:
-                        name, val, _ = winreg.EnumValue(key, i)
-                        is_disabled = isinstance(val, (bytes, bytearray)) and len(val) > 0 and (val[0] % 2 != 0)
-                        approved_states[name.lower()] = {
-                            "disabled": is_disabled,
-                            "hive": hive,
-                            "approved_key": subkey,
-                            "loc_name": loc_name
-                        }
-                        i += 1
-                    except OSError:
-                        break
+                with winreg.OpenKey(hive, subkey, 0, winreg.KEY_READ | winreg.KEY_WOW64_64KEY) as key:
+                    i = 0
+                    while True:
+                        try:
+                            name, val, _ = winreg.EnumValue(key, i)
+                            # Even first byte (0x02, 0x06) = Enabled; Odd first byte (0x03, 0x07, 0x01) = Disabled
+                            is_disabled = isinstance(val, (bytes, bytearray)) and len(val) > 0 and (val[0] % 2 != 0)
+                            approved_states[(hive, subkey.lower(), name.lower())] = {
+                                "reg_name": name,
+                                "disabled": is_disabled,
+                                "hive": hive,
+                                "approved_key": subkey,
+                                "loc_name": loc_name,
+                            }
+                            i += 1
+                        except OSError:
+                            break
             except Exception:
                 pass
 
-        # 2. Inspect Registry Run and RunOnce keys
+        # 2. Inspect Registry Run keys mapped to their exact Task Manager StartupApproved target
         run_locations = [
-            (winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run", "User (Registry Run)"),
-            (winreg.HKEY_LOCAL_MACHINE, r"Software\Microsoft\Windows\CurrentVersion\Run", "System (Registry Run)"),
-            (winreg.HKEY_LOCAL_MACHINE, r"Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Run", "WOW6432 (Registry Run)"),
-            (winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\RunOnce", "User (RunOnce)"),
-            (winreg.HKEY_LOCAL_MACHINE, r"Software\Microsoft\Windows\CurrentVersion\RunOnce", "System (RunOnce)"),
+            (
+                winreg.HKEY_CURRENT_USER,
+                r"Software\Microsoft\Windows\CurrentVersion\Run",
+                r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run",
+                "User (Registry Run)",
+                winreg.KEY_READ | winreg.KEY_WOW64_64KEY,
+            ),
+            (
+                winreg.HKEY_LOCAL_MACHINE,
+                r"Software\Microsoft\Windows\CurrentVersion\Run",
+                r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run",
+                "System (Registry Run)",
+                winreg.KEY_READ | winreg.KEY_WOW64_64KEY,
+            ),
+            (
+                winreg.HKEY_LOCAL_MACHINE,
+                r"Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Run",
+                r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run32",
+                "WOW6432 (Registry Run)",
+                winreg.KEY_READ | winreg.KEY_WOW64_64KEY,
+            ),
         ]
 
-        for hive, subkey, loc_name in run_locations:
+        for hive, subkey, approved_sub, loc_name, access in run_locations:
             try:
-                key = winreg.OpenKey(hive, subkey)
-                i = 0
-                while True:
-                    try:
-                        name, raw_cmd, _ = winreg.EnumValue(key, i)
-                        if name:
-                            clean_path = extract_clean_path(str(raw_cmd))
-                            app_key = name.lower()
-                            
-                            # Check approval status
-                            is_enabled = True
-                            if app_key in approved_states:
-                                is_enabled = not approved_states[app_key]["disabled"]
+                with winreg.OpenKey(hive, subkey, 0, access) as key:
+                    i = 0
+                    while True:
+                        try:
+                            name, raw_cmd, _ = winreg.EnumValue(key, i)
+                            if name:
+                                clean_path = extract_clean_path(str(raw_cmd))
+                                state_key = (hive, approved_sub.lower(), name.lower())
+                                is_enabled = True
+                                if state_key in approved_states:
+                                    is_enabled = not approved_states[state_key]["disabled"]
 
-                            apps[app_key] = {
-                                "name": name,
-                                "command": str(raw_cmd),
-                                "path": clean_path,
-                                "location": loc_name,
-                                "enabled": is_enabled,
-                                "type": "registry",
-                                "hive": hive,
-                                "subkey": subkey
-                            }
-                        i += 1
-                    except OSError:
-                        break
+                                apps[state_key] = {
+                                    "name": name,
+                                    "reg_name": name,
+                                    "command": str(raw_cmd),
+                                    "path": clean_path,
+                                    "location": loc_name,
+                                    "enabled": is_enabled,
+                                    "type": "registry",
+                                    "hive": hive,
+                                    "subkey": subkey,
+                                    "approved_key": approved_sub,
+                                }
+                            i += 1
+                        except OSError:
+                            break
             except Exception:
                 pass
 
-        # 3. Add items that only exist in StartupApproved
-        for app_key, state_info in approved_states.items():
-            if app_key not in apps and not app_key.endswith(".ini"):
-                resolved = resolve_fallback_path(app_key)
-                apps[app_key] = {
-                    "name": app_key,
-                    "command": resolved,
-                    "path": resolved,
-                    "location": state_info["loc_name"],
-                    "enabled": not state_info["disabled"],
-                    "type": "registry_approved",
-                    "hive": state_info["hive"],
-                    "subkey": state_info["approved_key"]
-                }
-
-        # 4. Inspect Startup folders
+        # 3. Inspect User & Common Startup folders (preserving full filename with .lnk for StartupApproved!)
         folder_paths = [
-            (os.path.join(os.environ.get("APPDATA", ""), r"Microsoft\Windows\Start Menu\Programs\Startup"), "User Startup Folder", winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\StartupFolder"),
-            (os.path.join(os.environ.get("PROGRAMDATA", ""), r"Microsoft\Windows\Start Menu\Programs\Startup"), "Common Startup Folder", winreg.HKEY_LOCAL_MACHINE, r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\StartupFolder"),
+            (
+                os.path.join(os.environ.get("APPDATA", ""), r"Microsoft\Windows\Start Menu\Programs\Startup"),
+                "User Startup Folder",
+                winreg.HKEY_CURRENT_USER,
+                r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\StartupFolder",
+            ),
+            (
+                os.path.join(os.environ.get("PROGRAMDATA", ""), r"Microsoft\Windows\Start Menu\Programs\Startup"),
+                "Common Startup Folder",
+                winreg.HKEY_LOCAL_MACHINE,
+                r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\StartupFolder",
+            ),
         ]
 
         for folder, loc_name, hkey, app_sub in folder_paths:
             if os.path.exists(folder):
                 for item_name in os.listdir(folder):
-                    if item_name.lower() in ("desktop.ini",):
+                    if item_name.lower() == "desktop.ini":
                         continue
                     full_path = os.path.join(folder, item_name)
-                    clean_name = os.path.splitext(item_name)[0]
-                    app_key = item_name.lower()
+                    if not os.path.isfile(full_path):
+                        continue
+                    display_name = os.path.splitext(item_name)[0]
+                    state_key = (hkey, app_sub.lower(), item_name.lower())
 
                     is_enabled = True
-                    if app_key in approved_states:
-                        is_enabled = not approved_states[app_key]["disabled"]
+                    if state_key in approved_states:
+                        is_enabled = not approved_states[state_key]["disabled"]
 
-                    if app_key not in apps:
-                        apps[app_key] = {
-                            "name": clean_name,
-                            "command": full_path,
-                            "path": full_path,
-                            "location": loc_name,
-                            "enabled": is_enabled,
-                            "type": "folder",
-                            "folder_path": full_path,
-                            "hive": hkey,
-                            "approved_key": app_sub
-                        }
+                    apps[state_key] = {
+                        "name": display_name,
+                        "reg_name": item_name,  # EXACT filename with .lnk required by Windows Task Manager!
+                        "command": full_path,
+                        "path": full_path,
+                        "location": loc_name,
+                        "enabled": is_enabled,
+                        "type": "folder",
+                        "folder_path": full_path,
+                        "hive": hkey,
+                        "approved_key": app_sub,
+                    }
 
         result = list(apps.values())
         result.sort(key=lambda x: (not x["enabled"], x["name"].lower()))
@@ -190,54 +239,65 @@ class StartupEngine:
     @staticmethod
     def toggle_startup_state(item: Dict[str, Any]) -> tuple[bool, str]:
         """
-        Enables or disables a startup application using Windows StartupApproved registry standards.
+        Enables or disables a startup application in Windows Task Manager's real StartupApproved registry keys.
+        Uses exact 12-byte Windows FILETIME binary format and verifies the write succeeded on the OS.
         """
-        name = item.get("name", "")
-        if not name:
-            return False, "Invalid item name."
+        reg_name = item.get("reg_name") or item.get("name", "")
+        display_name = item.get("name") or reg_name
+        if not reg_name:
+            return False, "Invalid startup entry name."
 
         new_state = not item.get("enabled", True)
-        
-        # Decide StartupApproved registry path
         hive = item.get("hive", winreg.HKEY_CURRENT_USER)
-        approved_subkey = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"
-        if "folder" in item.get("location", "").lower():
-            approved_subkey = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\StartupFolder"
+        approved_subkey = item.get("approved_key")
+        if not approved_subkey:
+            loc = item.get("location", "").lower()
+            if "folder" in loc:
+                approved_subkey = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\StartupFolder"
+            elif "wow64" in loc:
+                approved_subkey = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run32"
+            else:
+                approved_subkey = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"
 
-        # 0x02 = Enabled, 0x03 = Disabled (12 bytes struct)
-        first_byte = 0x02 if new_state else 0x03
-        data_bytes = bytes([first_byte, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+        # Exact Windows Task Manager StartupApproved 12-byte struct:
+        #   Enabled  = 0x02 + 11 zero bytes
+        #   Disabled = 0x03 (DWORD LE) + 64-bit Windows FILETIME (QWORD LE)
+        if new_state:
+            data_bytes = bytes([0x02] + [0] * 11)
+        else:
+            data_bytes = struct.pack("<IQ", 0x03, _windows_filetime_now())
 
         try:
-            key = winreg.CreateKey(hive, approved_subkey)
-            winreg.SetValueEx(key, name, 0, winreg.REG_BINARY, data_bytes)
-            winreg.CloseKey(key)
+            with winreg.CreateKeyEx(
+                hive,
+                approved_subkey,
+                0,
+                winreg.KEY_SET_VALUE | winreg.KEY_QUERY_VALUE | winreg.KEY_WOW64_64KEY,
+            ) as key:
+                winreg.SetValueEx(key, reg_name, 0, winreg.REG_BINARY, data_bytes)
+                # Read back from Windows Registry to verify the OS persisted the state
+                verify_val, _ = winreg.QueryValueEx(key, reg_name)
+                verify_enabled = not (isinstance(verify_val, (bytes, bytearray)) and len(verify_val) > 0 and (verify_val[0] % 2 != 0))
+                if verify_enabled != new_state:
+                    return False, f"Windows did not apply the state change for '{display_name}'."
             item["enabled"] = new_state
             status_text = "Enabled" if new_state else "Disabled"
-            return True, f"'{name}' is now {status_text} at Windows startup."
+            return True, f"'{display_name}' is now {status_text} in Windows Startup (Task Manager synced)."
+        except PermissionError:
+            return (
+                False,
+                f"Administrator privileges are required to modify system-wide startup entry '{display_name}' (HKLM).",
+            )
         except Exception as e:
-            # Try in HKCU fallback if HKLM required admin
-            try:
-                key = winreg.CreateKey(winreg.HKEY_CURRENT_USER, approved_subkey)
-                winreg.SetValueEx(key, name, 0, winreg.REG_BINARY, data_bytes)
-                winreg.CloseKey(key)
-                item["enabled"] = new_state
-                status_text = "Enabled" if new_state else "Disabled"
-                return True, f"'{name}' is now {status_text} at Windows startup."
-            except Exception as e2:
-                return False, f"Failed to modify startup state: {str(e2)}"
+            return False, f"Failed to modify Windows startup state for '{display_name}': {e}"
 
     @staticmethod
     def open_file_location(path: str) -> tuple[bool, str]:
-        """
-        Opens Windows File Explorer highlighting the target executable file.
-        """
+        """Opens Windows File Explorer highlighting the target executable file."""
         if not path:
             return False, "No file path available for this item."
 
         clean = os.path.expandvars(path).strip('"\'' )
-        
-        # Check if direct path exists
         if os.path.exists(clean):
             try:
                 subprocess.Popen(["explorer.exe", f"/select,{clean}"])
@@ -245,7 +305,6 @@ class StartupEngine:
             except Exception as e:
                 return False, str(e)
 
-        # Try to resolve directory
         parent_dir = os.path.dirname(clean)
         if os.path.exists(parent_dir):
             try:
@@ -257,40 +316,168 @@ class StartupEngine:
         return False, f"File does not exist: {clean}"
 
     @staticmethod
-    def is_run_at_startup() -> bool:
-        """Checks if WinGame is registered to run on Windows boot."""
+    def _msix_get_startup_state() -> int:
+        """
+        Reads official MSIX StartupTask state from Windows AppModel registry:
+        0 = Disabled, 1 = DisabledByUser, 2 = Enabled, 3 = DisabledByPolicy, 4 = EnabledByPolicy.
+        """
         try:
-            key = winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run", 0, winreg.KEY_READ)
-            winreg.QueryValueEx(key, "WinGame")
-            winreg.CloseKey(key)
-            return True
+            with winreg.OpenKey(
+                winreg.HKEY_CURRENT_USER, _MSIX_STARTUP_REG, 0, winreg.KEY_READ | winreg.KEY_WOW64_64KEY
+            ) as key:
+                val, _ = winreg.QueryValueEx(key, "State")
+                return int(val)
+        except Exception:
+            return 0
+
+    @staticmethod
+    def _msix_set_startup_task(enable: bool) -> tuple[bool, str]:
+        """
+        Toggles Wingame's official MSIX StartupTask (WingameStartupTask) via Windows WinRT
+        StartupTask API (hidden PowerShell, zero console flash) with clean fallback to ms-settings.
+        """
+        action = "RequestEnableAsync" if enable else "Disable"
+        ps_script = (
+            "$ErrorActionPreference='Stop';"
+            "[void][Windows.ApplicationModel.StartupTask,Windows.ApplicationModel,ContentType=WindowsRuntime];"
+            "Add-Type -AssemblyName System.Runtime.WindowsRuntime;"
+            "$asTask = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' })[0];"
+            "$op = [Windows.ApplicationModel.StartupTask]::GetAsync('WingameStartupTask');"
+            "$task = $asTask.MakeGenericMethod([Windows.ApplicationModel.StartupTask]).Invoke($null, @($op)).GetAwaiter().GetResult();"
+        )
+        if enable:
+            ps_script += (
+                "$op2 = $task.RequestEnableAsync();"
+                "$state = $asTask.MakeGenericMethod([Windows.ApplicationModel.StartupTaskState]).Invoke($null, @($op2)).GetAwaiter().GetResult();"
+                "Write-Output $state"
+            )
+        else:
+            ps_script += "$task.Disable(); Write-Output $task.State"
+
+        try:
+            res = subprocess.run(
+                ["powershell", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", ps_script],
+                capture_output=True,
+                text=True,
+                errors="replace",
+                timeout=6,
+                **_hidden_subprocess_kwargs(),
+            )
+            out = (res.stdout or "").strip()
+            if res.returncode == 0 and out:
+                if "Enabled" in out:
+                    return True, "Wingame (Microsoft Store) is now enabled at Windows startup!"
+                if "DisabledByUser" in out and enable:
+                    try:
+                        os.startfile("ms-settings:startupapps")
+                    except Exception:
+                        pass
+                    return False, "Windows Startup for Wingame was previously disabled in Task Manager. Opening Windows Startup Settings so you can re-enable it."
+                if "Disabled" in out and not enable:
+                    return True, "Wingame (Microsoft Store) removed from Windows startup."
+        except Exception:
+            pass
+
+        # Direct AppModel State fallback for MSIX when WinRT PowerShell is unavailable
+        try:
+            target_state = 2 if enable else 0
+            with winreg.CreateKeyEx(
+                winreg.HKEY_CURRENT_USER,
+                _MSIX_STARTUP_REG,
+                0,
+                winreg.KEY_SET_VALUE | winreg.KEY_WOW64_64KEY,
+            ) as key:
+                winreg.SetValueEx(key, "State", 0, winreg.REG_DWORD, target_state)
+            return True, (
+                "Wingame (Microsoft Store) enabled at Windows startup."
+                if enable
+                else "Wingame (Microsoft Store) disabled at Windows startup."
+            )
+        except Exception:
+            try:
+                os.startfile("ms-settings:startupapps")
+            except Exception:
+                pass
+            return False, "Please toggle Wingame inside Windows Settings -> Apps -> Startup."
+
+    @classmethod
+    def is_run_at_startup(cls) -> bool:
+        """Checks if Wingame is registered & enabled to run on Windows boot (supports both GitHub and Store MSIX)."""
+        if is_running_as_msix():
+            return cls._msix_get_startup_state() in (2, 4)
+
+        try:
+            with winreg.OpenKey(
+                winreg.HKEY_CURRENT_USER,
+                r"Software\Microsoft\Windows\CurrentVersion\Run",
+                0,
+                winreg.KEY_READ | winreg.KEY_WOW64_64KEY,
+            ) as key:
+                winreg.QueryValueEx(key, "Wingame")
         except Exception:
             return False
 
-    @staticmethod
-    def set_run_at_startup(enable: bool) -> tuple[bool, str]:
-        """Adds or removes WinGame from Windows user startup."""
-        run_key = r"Software\Microsoft\Windows\CurrentVersion\Run"
+        # Also check Task Manager StartupApproved isn't blocking it
         try:
-            key = winreg.OpenKey(winreg.HKEY_CURRENT_USER, run_key, 0, winreg.KEY_SET_VALUE)
-            if enable:
-                import sys as _sys
-                if getattr(_sys, "frozen", False):
-                    cmd = f'"{_sys.executable}" --minimized'
+            with winreg.OpenKey(
+                winreg.HKEY_CURRENT_USER,
+                r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run",
+                0,
+                winreg.KEY_READ | winreg.KEY_WOW64_64KEY,
+            ) as key:
+                val, _ = winreg.QueryValueEx(key, "Wingame")
+                if isinstance(val, (bytes, bytearray)) and len(val) > 0 and (val[0] % 2 != 0):
+                    return False
+        except Exception:
+            pass
+        return True
+
+    @classmethod
+    def set_run_at_startup(cls, enable: bool) -> tuple[bool, str]:
+        """Adds or removes Wingame from Windows boot startup (handles both Microsoft Store MSIX & GitHub builds)."""
+        if is_running_as_msix():
+            return cls._msix_set_startup_task(enable)
+
+        run_key = r"Software\Microsoft\Windows\CurrentVersion\Run"
+        approved_key = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"
+        try:
+            with winreg.CreateKeyEx(
+                winreg.HKEY_CURRENT_USER, run_key, 0, winreg.KEY_SET_VALUE | winreg.KEY_WOW64_64KEY
+            ) as key:
+                if enable:
+                    if getattr(sys, "frozen", False):
+                        cmd = f'"{sys.executable}" --minimized'
+                    else:
+                        base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+                        bat_path = os.path.join(base_dir, "lancer_wingames.bat")
+                        main_py = os.path.join(base_dir, "main.py")
+                        cmd = f'"{bat_path}" --minimized' if os.path.exists(bat_path) else f'pythonw.exe "{main_py}" --minimized'
+                    winreg.SetValueEx(key, "Wingame", 0, winreg.REG_SZ, cmd)
                 else:
-                    base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-                    bat_path = os.path.join(base_dir, "lancer_wingames.bat")
-                    main_py = os.path.join(base_dir, "main.py")
-                    cmd = f'"{bat_path}" --minimized' if os.path.exists(bat_path) else f'pythonw.exe "{main_py}" --minimized'
-                winreg.SetValueEx(key, "WinGame", 0, winreg.REG_SZ, cmd)
-                winreg.CloseKey(key)
-                return True, "WinGame will start automatically with Windows (minimized)."
-            else:
-                try:
-                    winreg.DeleteValue(key, "WinGame")
-                except FileNotFoundError:
-                    pass
-                winreg.CloseKey(key)
-                return True, "WinGame removed from Windows boot startup."
+                    try:
+                        winreg.DeleteValue(key, "Wingame")
+                    except FileNotFoundError:
+                        pass
+
+            # Keep Task Manager StartupApproved synced so Windows actually launches it on boot
+            try:
+                with winreg.CreateKeyEx(
+                    winreg.HKEY_CURRENT_USER, approved_key, 0, winreg.KEY_SET_VALUE | winreg.KEY_WOW64_64KEY
+                ) as akey:
+                    if enable:
+                        winreg.SetValueEx(akey, "Wingame", 0, winreg.REG_BINARY, bytes([0x02] + [0] * 11))
+                    else:
+                        try:
+                            winreg.DeleteValue(akey, "Wingame")
+                        except FileNotFoundError:
+                            pass
+            except Exception:
+                pass
+
+            return True, (
+                "Wingame will start automatically with Windows (minimized)."
+                if enable
+                else "Wingame removed from Windows boot startup."
+            )
         except Exception as e:
             return False, str(e)

@@ -1,5 +1,5 @@
 """
-WinGame GitHub Releases Update Checker & Installer Downloader (BETA-0.16A).
+Wingame GitHub Releases Update Checker & Installer Downloader (BETA-0.18A).
 Uses Python standard library urllib (zero external dependencies).
 """
 
@@ -15,7 +15,7 @@ from PyQt6.QtCore import QThread, pyqtSignal
 from config import ConfigManager
 
 
-APP_VERSION = "BETA-0.16A"
+APP_VERSION = "BETA-0.18A"
 DEFAULT_GITHUB_REPO = "VITTHEO/Wingame"
 
 
@@ -63,7 +63,7 @@ class UpdateEngine:
         req = urllib.request.Request(
             url,
             headers={
-                "User-Agent": f"WinGame-Updater/{APP_VERSION}",
+                "User-Agent": f"Wingame-Updater/{APP_VERSION}",
                 "Accept": "application/vnd.github+json",
             },
         )
@@ -96,7 +96,7 @@ class UpdateEngine:
         html_url = data.get("html_url") or f"https://github.com/{repo}/releases"
         notes = (data.get("body") or "").strip()
 
-        # Look for WinGame_Installer.exe (or any .exe asset)
+        # Look for Wingame_Installer.exe (or any .exe asset)
         installer_url = ""
         installer_name = ""
         for asset in data.get("assets", []):
@@ -126,11 +126,11 @@ class UpdateEngine:
         }
 
     @staticmethod
-    def download_installer(download_url: str, filename: str = "WinGame_Installer.exe", progress_cb=None) -> Tuple[bool, str]:
-        """Downloads the new WinGame_Installer.exe to %TEMP% and returns (ok, path_or_err)."""
+    def download_installer(download_url: str, filename: str = "Wingame_Installer.exe", progress_cb=None) -> Tuple[bool, str]:
+        """Downloads the new Wingame_Installer.exe to %TEMP% and returns (ok, path_or_err)."""
         try:
-            dst = os.path.join(tempfile.gettempdir(), filename or "WinGame_Installer.exe")
-            req = urllib.request.Request(download_url, headers={"User-Agent": f"WinGame-Updater/{APP_VERSION}"})
+            dst = os.path.join(tempfile.gettempdir(), filename or "Wingame_Installer.exe")
+            req = urllib.request.Request(download_url, headers={"User-Agent": f"Wingame-Updater/{APP_VERSION}"})
             with urllib.request.urlopen(req, timeout=30) as resp:
                 total = int(resp.headers.get("Content-Length") or 0)
                 downloaded = 0
@@ -164,7 +164,7 @@ class UpdateDownloadThread(QThread):
     progress = pyqtSignal(int)
     download_finished = pyqtSignal(bool, str)
 
-    def __init__(self, url: str, filename: str = "WinGame_Installer.exe", parent=None):
+    def __init__(self, url: str, filename: str = "Wingame_Installer.exe", parent=None):
         super().__init__(parent)
         self.url = url
         self.filename = filename

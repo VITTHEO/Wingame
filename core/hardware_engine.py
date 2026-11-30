@@ -7,6 +7,17 @@ import subprocess
 import psutil
 from typing import Dict, Any, List
 
+
+def _hidden_subprocess_kwargs() -> Dict[str, Any]:
+    """Returns Windows subprocess kwargs that completely suppress any flashing console window."""
+    si = subprocess.STARTUPINFO()
+    si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+    si.wShowWindow = 0  # SW_HIDE
+    return {
+        "creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000),
+        "startupinfo": si,
+    }
+
 class HardwareEngine:
     _cpu_name_cache = None
     _gpus_cache = None
@@ -145,9 +156,8 @@ class HardwareEngine:
         if gpu_telemetry:
             return gpu_telemetry
 
-        # Try live telemetry via nvidia-smi (zero pip deps, works with Admin on NVIDIA GPUs)
+        # Try live telemetry via nvidia-smi (zero pip deps, works on NVIDIA GPUs)
         try:
-            creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
             res = subprocess.run(
                 [
                     "nvidia-smi",
@@ -156,8 +166,9 @@ class HardwareEngine:
                 ],
                 capture_output=True,
                 text=True,
+                errors="replace",
                 timeout=1.0,
-                creationflags=creationflags
+                **_hidden_subprocess_kwargs()
             )
             if res.returncode == 0 and res.stdout.strip():
                 for line in res.stdout.strip().splitlines():
@@ -213,9 +224,12 @@ class HardwareEngine:
             return cls._ram_type_cache
 
         try:
-            # Query CIM Instance via powershell
-            cmd = ['powershell', '-NoProfile', '-Command', '(Get-CimInstance Win32_PhysicalMemory | Select-Object -First 1 | Select-Object Speed, SMBIOSMemoryType | ConvertTo-Csv -NoTypeInformation)[1]']
-            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=2)
+            # Query CIM Instance via hidden powershell (never flashes a console window)
+            cmd = [
+                'powershell', '-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command',
+                '(Get-CimInstance Win32_PhysicalMemory | Select-Object -First 1 | Select-Object Speed, SMBIOSMemoryType | ConvertTo-Csv -NoTypeInformation)[1]'
+            ]
+            proc = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=2, **_hidden_subprocess_kwargs())
             line = proc.stdout.strip()
             if line:
                 parts = [p.strip('"\'' ) for p in line.split(',')]
@@ -290,10 +304,13 @@ class HardwareEngine:
         except Exception:
             pass
 
-        # 2. PowerShell CimInstance fallback
+        # 2. Hidden PowerShell CimInstance fallback
         try:
-            cmd = ['powershell', '-NoProfile', '-Command', '(Get-CimInstance Win32_DiskDrive | Select-Object -First 1).Model']
-            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=2)
+            cmd = [
+                'powershell', '-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command',
+                '(Get-CimInstance Win32_DiskDrive | Select-Object -First 1).Model'
+            ]
+            proc = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=2, **_hidden_subprocess_kwargs())
             out = proc.stdout.strip()
             if out:
                 cls._disk_model_cache = out

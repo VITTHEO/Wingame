@@ -1,5 +1,5 @@
 """
-WinGame Windows Optimization Tweaks Engine
+Wingame Windows Optimization Tweaks Engine
 Inspired by Sparkle, RyTuneX, and Winhance — 100% safe, live-detected, and reversible.
 """
 
@@ -66,11 +66,15 @@ def _reg_delete_tree(hive_name: str, path: str) -> None:
 
 
 def _run_cmd(args: List[str], timeout: float = 8.0) -> Tuple[int, str, str]:
+    si = subprocess.STARTUPINFO()
+    si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+    si.wShowWindow = 0
     res = subprocess.run(
         args,
         capture_output=True,
         timeout=timeout,
         creationflags=_NO_WINDOW,
+        startupinfo=si,
     )
     out = (res.stdout or b"").decode("cp850", errors="replace").strip()
     err = (res.stderr or b"").decode("cp850", errors="replace").strip()
@@ -78,7 +82,7 @@ def _run_cmd(args: List[str], timeout: float = 8.0) -> Tuple[int, str, str]:
 
 
 # ==============================================================================
-# Tweak Catalog (21 curated tweaks inspired by Sparkle, RyTuneX & Winhance)
+# Tweak Catalog (30 curated tweaks inspired by Sparkle, RyTuneX & Winhance)
 # ==============================================================================
 # Each reg entry tuple: (hive, path, name, reg_type, on_value, off_value)
 #   - off_value == "__DELETE__" deletes the registry value on revert.
@@ -184,6 +188,46 @@ TWEAK_CATALOG: List[Dict[str, Any]] = [
             ("HKCU", r"System\GameConfigStore", "GameDVR_DXGIHonorFSEWindowsCompatible", winreg.REG_DWORD, 1, 0),
         ],
     },
+    {
+        "id": "disable_mpo",
+        "title": "Disable Multi-Plane Overlay (MPO)",
+        "desc": "Disables DWM Multi-Plane Overlay to eliminate NVIDIA/AMD borderless micro-stutters, flickering, and Alt-Tab black screens.",
+        "category": "Gaming",
+        "icon": "🎯",
+        "recommended": True,
+        "restart_needed": True,
+        "presets": ["gaming"],
+        "regs": [
+            ("HKLM", r"SOFTWARE\Microsoft\Windows\Dwm", "OverlayTestMode", winreg.REG_DWORD, 5, "__DELETE__"),
+        ],
+    },
+    {
+        "id": "win32_priority_separation",
+        "title": "Foreground Game CPU Scheduling (0x26)",
+        "desc": "Tunes Win32PrioritySeparation (short, variable, high foreground boost) for tighter 1% low FPS and snappier input response.",
+        "category": "Gaming",
+        "icon": "🔥",
+        "recommended": True,
+        "restart_needed": False,
+        "presets": ["gaming"],
+        "regs": [
+            ("HKLM", r"SYSTEM\CurrentControlSet\Control\PriorityControl", "Win32PrioritySeparation", winreg.REG_DWORD, 0x26, 0x02),
+        ],
+    },
+    {
+        "id": "disable_gamebar_tips",
+        "title": "Disable Xbox Game Bar Overlay & Controller Hooks",
+        "desc": "Prevents the Xbox Game Bar overlay and startup tips from hijacking the controller Guide button or hooking into DirectX games.",
+        "category": "Gaming",
+        "icon": "🕹️",
+        "recommended": True,
+        "restart_needed": False,
+        "presets": ["gaming"],
+        "regs": [
+            ("HKCU", r"Software\Microsoft\GameBar", "UseNexusForGameBarEnabled", winreg.REG_DWORD, 0, 1),
+            ("HKCU", r"Software\Microsoft\GameBar", "ShowStartupPanel", winreg.REG_DWORD, 0, 1),
+        ],
+    },
 
     # ---------------- PRIVACY & DEBLOAT (WINHANCE / RYTUNEX) ----------------
     {
@@ -274,6 +318,21 @@ TWEAK_CATALOG: List[Dict[str, Any]] = [
             ("HKLM", r"SOFTWARE\Policies\Microsoft\Windows\System", "UploadUserActivities", winreg.REG_DWORD, 0, 1),
         ],
     },
+    {
+        "id": "disable_lockscreen_tips",
+        "title": "Disable Lock Screen Ads & Fun Facts",
+        "desc": "Removes promotional tips, Spotlight overlays, and suggested content from your Windows lock screen.",
+        "category": "Privacy",
+        "icon": "🖼️",
+        "recommended": True,
+        "restart_needed": False,
+        "presets": ["privacy"],
+        "regs": [
+            ("HKCU", r"Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager", "RotatingLockScreenOverlayEnabled", winreg.REG_DWORD, 0, 1),
+            ("HKCU", r"Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager", "SubscribedContent-338387Enabled", winreg.REG_DWORD, 0, 1),
+            ("HKCU", r"Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager", "SubscribedContent-338388Enabled", winreg.REG_DWORD, 0, 1),
+        ],
+    },
 
     # ---------------- SYSTEM, UI & LATENCY (SPARKLE / WINHANCE) ----------------
     {
@@ -353,6 +412,45 @@ TWEAK_CATALOG: List[Dict[str, Any]] = [
         "presets": ["gaming"],
         "custom": True,
     },
+    {
+        "id": "disable_fast_startup",
+        "title": "Disable Windows Fast Startup (Clean Boot)",
+        "desc": "Ensures every shutdown fully resets the Windows kernel, RAM, and GPU drivers instead of hybrid hibernation.",
+        "category": "System",
+        "icon": "🔄",
+        "recommended": False,
+        "restart_needed": False,
+        "presets": [],
+        "regs": [
+            ("HKLM", r"SYSTEM\CurrentControlSet\Control\Session Manager\Power", "HiberbootEnabled", winreg.REG_DWORD, 0, 1),
+        ],
+    },
+    {
+        "id": "disable_transparency_fx",
+        "title": "Disable Windows Transparency & Blur Effects",
+        "desc": "Turns off Mica/Acrylic blur compositing in Windows 10/11 to free DWM GPU overhead during gaming.",
+        "category": "System",
+        "icon": "🎨",
+        "recommended": False,
+        "restart_needed": False,
+        "presets": [],
+        "regs": [
+            ("HKCU", r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "EnableTransparency", winreg.REG_DWORD, 0, 1),
+        ],
+    },
+    {
+        "id": "show_file_extensions",
+        "title": "Show File Extensions in Explorer",
+        "desc": "Always displays full file extensions (.exe, .bat, .dll) in File Explorer for faster troubleshooting and better security.",
+        "category": "System",
+        "icon": "📂",
+        "recommended": True,
+        "restart_needed": False,
+        "presets": ["privacy"],
+        "regs": [
+            ("HKCU", r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "HideFileExt", winreg.REG_DWORD, 0, 1),
+        ],
+    },
 
     # ---------------- NETWORK & PING (SPARKLE / RYTUNEX) ----------------
     {
@@ -390,6 +488,20 @@ TWEAK_CATALOG: List[Dict[str, Any]] = [
         "presets": ["gaming", "privacy"],
         "regs": [
             ("HKLM", r"SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization", "DODownloadMode", winreg.REG_DWORD, 0, 1),
+        ],
+    },
+    {
+        "id": "dns_cache_tuning",
+        "title": "Disable Negative DNS Caching",
+        "desc": "Prevents Windows from caching failed DNS lookups so reconnecting to game servers or matchmakers succeeds immediately.",
+        "category": "Network",
+        "icon": "⚡",
+        "recommended": True,
+        "restart_needed": False,
+        "presets": ["gaming"],
+        "regs": [
+            ("HKLM", r"SYSTEM\CurrentControlSet\Services\Dnscache\Parameters", "MaxNegativeCacheTtl", winreg.REG_DWORD, 0, 5),
+            ("HKLM", r"SYSTEM\CurrentControlSet\Services\Dnscache\Parameters", "NegativeSOACacheTime", winreg.REG_DWORD, 0, 120),
         ],
     },
 ]
@@ -629,11 +741,11 @@ class TweaksEngine:
                 "-NoProfile",
                 "-ExecutionPolicy", "Bypass",
                 "-Command",
-                "Checkpoint-Computer -Description 'WinGame Pre-Tweak Backup' -RestorePointType 'MODIFY_SETTINGS'",
+                "Checkpoint-Computer -Description 'Wingame Pre-Tweak Backup' -RestorePointType 'MODIFY_SETTINGS'",
             ]
             code, _out, err = _run_cmd(cmd, timeout=30.0)
             if code == 0:
-                return True, "Windows System Restore Point 'WinGame Pre-Tweak Backup' created successfully!"
+                return True, "Windows System Restore Point 'Wingame Pre-Tweak Backup' created successfully!"
             return False, f"Could not create restore point ({err or 'System Protection may be disabled or Admin required'})."
         except Exception as e:
             return False, f"Restore point error: {e}"

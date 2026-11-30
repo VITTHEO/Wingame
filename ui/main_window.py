@@ -1,9 +1,10 @@
 import os
+import sys
 import ctypes
 from PyQt6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QHBoxLayout, QVBoxLayout,
     QStackedWidget, QLabel, QPushButton, QFrame, QMessageBox,
-    QSystemTrayIcon, QMenu
+    QSystemTrayIcon, QMenu, QDialog, QCheckBox
 )
 from PyQt6.QtCore import Qt, QTimer, QRectF
 from PyQt6.QtGui import QFont, QColor, QIcon, QPixmap, QPainter, QBrush, QPen, QAction, QPainterPath
@@ -14,6 +15,9 @@ from core.optimizer import AutoRamCleanerWorker, SystemOptimizer
 from core.game_engine import GameWatcherThread
 from core.hotkey_engine import GlobalHotkeyManager
 from core.update_engine import UpdateCheckerThread
+from core.app_stats import track_wingame_launch, track_wingame_heartbeat, track_wingame_exit
+from core.startup_engine import StartupEngine
+from core.winmemorycleaner import is_admin
 from ui.animated_widgets import AnimatedButton
 from ui.views.hardware_home_view import HardwareHomeView
 from ui.views.game_booster_view import GameBoosterView
@@ -23,7 +27,93 @@ from ui.views.services_view import ServicesView
 from ui.views.auto_killer_view import AutoKillerView
 from ui.views.optimizer_view import OptimizerView
 from ui.views.settings_view import SettingsView
-from ui.styles import COLORS, MAIN_STYLESHEET, apply_theme, get_stylesheet
+from ui.styles import COLORS, MAIN_STYLESHEET, apply_theme, get_stylesheet, build_palette
+
+class AdminPromptDialog(QDialog):
+    """Modern theme-aware dialog offering optional relaunch as Administrator when in Standard Mode."""
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Administrator Mode Recommended")
+        self.setModal(True)
+        self.setFixedWidth(470)
+        self.relaunch_requested = False
+
+        self.setStyleSheet(f"""
+            QDialog {{
+                background-color: {COLORS['bg_card']};
+                color: {COLORS['text_primary']};
+            }}
+            QLabel {{
+                border: none;
+                background: transparent;
+            }}
+        """)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(24, 22, 24, 20)
+        layout.setSpacing(14)
+
+        hdr = QHBoxLayout()
+        hdr.setSpacing(12)
+        icon_lbl = QLabel("🛡️")
+        icon_lbl.setFixedSize(44, 44)
+        icon_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        icon_lbl.setStyleSheet(f"""
+            background-color: {COLORS['primary_light']};
+            color: {COLORS['primary']};
+            border-radius: 12px;
+            font-size: 22px;
+        """)
+        hdr.addWidget(icon_lbl)
+
+        t_col = QVBoxLayout()
+        t_col.setSpacing(2)
+        lbl_t = QLabel("Relaunch Wingame as Administrator?")
+        lbl_t.setStyleSheet(f"font-size: 16px; font-weight: 800; color: {COLORS['text_primary']};")
+        lbl_s = QLabel("Wingame is currently running in Standard Mode.")
+        lbl_s.setStyleSheet(f"font-size: 12px; color: {COLORS['text_secondary']};")
+        t_col.addWidget(lbl_t)
+        t_col.addWidget(lbl_s)
+        hdr.addLayout(t_col, 1)
+        layout.addLayout(hdr)
+
+        lbl_body = QLabel(
+            "For the best experience, Administrator mode unlocks:\n"
+            "• Full 7-area kernel RAM Purge (Standby List & System File Cache)\n"
+            "• System-wide Windows Tweaks (HKLM) & System Restore Points\n"
+            "• Windows Services & system Startup Manager controls\n\n"
+            "You can also continue in Standard Mode and elevate anytime in Settings."
+        )
+        lbl_body.setWordWrap(True)
+        lbl_body.setStyleSheet(f"font-size: 12px; color: {COLORS['text_secondary']}; line-height: 1.4;")
+        layout.addWidget(lbl_body)
+
+        self.chk_autostart = QCheckBox("🚀 Start Wingame automatically with Windows (minimized)")
+        self.chk_autostart.setStyleSheet(f"font-size: 12px; color: {COLORS['text_primary']}; font-weight: 600;")
+        self.chk_autostart.setVisible(not StartupEngine.is_run_at_startup())
+        layout.addWidget(self.chk_autostart)
+
+        self.chk_dont_ask = QCheckBox("Don't ask me again")
+        self.chk_dont_ask.setStyleSheet(f"font-size: 12px; color: {COLORS['text_secondary']}; font-weight: 600;")
+        layout.addWidget(self.chk_dont_ask)
+
+        btn_row = QHBoxLayout()
+        btn_row.setSpacing(10)
+        btn_std = AnimatedButton("Continue in Standard Mode", variant="secondary", compact=True)
+        btn_std.setFixedHeight(36)
+        btn_std.clicked.connect(self.reject)
+        btn_row.addWidget(btn_std, 1)
+
+        btn_admin = AnimatedButton("🛡️ Relaunch as Admin", variant="primary", compact=True)
+        btn_admin.setFixedHeight(36)
+        btn_admin.clicked.connect(self._on_relaunch)
+        btn_row.addWidget(btn_admin, 1)
+        layout.addLayout(btn_row)
+
+    def _on_relaunch(self):
+        self.relaunch_requested = True
+        self.accept()
+
 
 class SidebarButton(QPushButton):
     """
@@ -61,7 +151,7 @@ class SidebarButton(QPushButton):
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("WinGame")
+        self.setWindowTitle("Wingame")
         self.resize(1280, 840)
         self.setMinimumSize(1080, 720)
 
@@ -70,7 +160,11 @@ class MainWindow(QMainWindow):
         self._is_exiting_completely = False
         self._tray_notified_once = False
 
-        # Apply global Sparkle clean styling & window icon
+        # Apply global stylesheet + QPalette on QApplication so top-level popups (QComboBox/QMenu) always match theme
+        app_inst = QApplication.instance()
+        if app_inst is not None:
+            app_inst.setPalette(build_palette())
+            app_inst.setStyleSheet(MAIN_STYLESHEET)
         self.setStyleSheet(MAIN_STYLESHEET)
         self.setWindowIcon(self._create_tray_icon())
 
@@ -96,10 +190,63 @@ class MainWindow(QMainWindow):
         self._on_worker_status_changed(self.auto_killer_worker.is_active())
         self._apply_dwm_titlebar()
 
-        # Silent background update check (3s after launch)
+        # Silent background update check (3s after launch), launch ping (2s), & 30s live heartbeat
         self._startup_update_thread = None
+        self._stats_heartbeat_timer = QTimer(self)
+        self._stats_heartbeat_timer.timeout.connect(self._send_stats_heartbeat)
+        if self.config_mgr.get("anonymous_stats_enabled", True):
+            QTimer.singleShot(2000, track_wingame_launch)
+            self._stats_heartbeat_timer.start(30000)
         if self.config_mgr.get("auto_check_updates", True):
             QTimer.singleShot(3000, self._run_silent_update_check)
+
+        # Optional non-admin elevation prompt (only when interactive & not dismissed)
+        if not is_admin() and "--minimized" not in sys.argv and not self.config_mgr.get("dismiss_admin_prompt", False):
+            QTimer.singleShot(650, self._prompt_admin_if_needed)
+
+    def _prompt_admin_if_needed(self):
+        if is_admin() or not self.isVisible():
+            return
+        dlg = AdminPromptDialog(self)
+        dlg.exec()
+        if dlg.chk_autostart.isVisible() and dlg.chk_autostart.isChecked():
+            ok, _msg = StartupEngine.set_run_at_startup(True)
+            if ok and hasattr(self, "view_set") and hasattr(self.view_set, "sw_autostart"):
+                self.view_set.sw_autostart.setChecked(True)
+        if dlg.chk_dont_ask.isChecked():
+            self.config_mgr.set("dismiss_admin_prompt", True)
+        if dlg.relaunch_requested:
+            self._relaunch_as_admin()
+
+    def _relaunch_as_admin(self):
+        """Relaunches the current Wingame instance with UAC elevation on explicit user request."""
+        try:
+            extra_args = " ".join(
+                f'"{a}"' if " " in a else a
+                for a in sys.argv[1:]
+                if a not in ("--no-uac", "--minimized")
+            )
+            if getattr(sys, "frozen", False):
+                exe = sys.executable
+                params = extra_args
+            else:
+                script = os.path.abspath(sys.argv[0])
+                params = f'"{script}" {extra_args}'.strip()
+                exe = sys.executable
+                if exe.lower().endswith("python.exe"):
+                    pythonw = exe[:-10] + "pythonw.exe"
+                    if os.path.exists(pythonw):
+                        exe = pythonw
+            work_dir = os.path.dirname(exe) or None
+            ret = ctypes.windll.shell32.ShellExecuteW(None, "runas", exe, params, work_dir, 1)
+            if ret > 32:
+                self._exit_completely()
+        except Exception as e:
+            QMessageBox.warning(self, "Elevation Failed", f"Could not relaunch as Administrator:\n{e}")
+
+    def _send_stats_heartbeat(self):
+        if self.config_mgr.get("anonymous_stats_enabled", True):
+            track_wingame_heartbeat()
 
     def _run_silent_update_check(self):
         self._startup_update_thread = UpdateCheckerThread(parent=self)
@@ -112,7 +259,7 @@ class MainWindow(QMainWindow):
                 self.view_set._on_update_check_done(info)
             if self.config_mgr.get("show_notifications", True) and hasattr(self, "tray_icon") and self.tray_icon.isVisible():
                 self.tray_icon.showMessage(
-                    "WinGame Update Available!",
+                    "Wingame Update Available!",
                     f"Version {info.get('latest_version')} is out! Open Settings -> Updates to install.",
                     QSystemTrayIcon.MessageIcon.Information,
                     4000
@@ -127,7 +274,7 @@ class MainWindow(QMainWindow):
         return (b << 16) | (g << 8) | r
 
     def _apply_dwm_titlebar(self):
-        """Styles the native Windows 10/11 titlebar to match the active WinGame theme."""
+        """Styles the native Windows 10/11 titlebar to match the active Wingame theme."""
         try:
             hwnd = int(self.winId())
             dwmapi = ctypes.windll.dwmapi
@@ -171,7 +318,7 @@ class MainWindow(QMainWindow):
         s_layout.setContentsMargins(16, 20, 16, 20)
         s_layout.setSpacing(6)
 
-        # WinGame Logo + Beta Pill
+        # Wingame Logo + Beta Pill
         logo_box = QHBoxLayout()
         logo_box.setSpacing(8)
 
@@ -186,7 +333,7 @@ class MainWindow(QMainWindow):
             lbl_sparkle_icon.setStyleSheet(f"font-size: 20px; color: {COLORS['primary']}; font-weight: bold;")
             logo_box.addWidget(lbl_sparkle_icon)
 
-        lbl_app = QLabel("WinGame")
+        lbl_app = QLabel("Wingame")
         lbl_app.setStyleSheet(f"font-size: 19px; font-weight: 800; color: {COLORS['text_primary']};")
         logo_box.addWidget(lbl_app)
 
@@ -296,6 +443,7 @@ class MainWindow(QMainWindow):
         # Game Booster Signals
         self.game_watcher.game_boost_applied.connect(self.view_game.set_active_boost_status)
         self.game_watcher.game_closed.connect(self.view_game.set_game_closed_status)
+        self.view_game.watcher_toggled.connect(self._on_game_watcher_toggled)
 
         # Startup & Services to Auto-Kill integration
         self.view_start.add_to_blacklist_requested.connect(self._on_add_to_blacklist_requested)
@@ -305,6 +453,7 @@ class MainWindow(QMainWindow):
         self.auto_killer_worker.process_killed.connect(self.view_auto.add_kill_log)
         self.auto_killer_worker.stats_updated.connect(self.view_auto.update_stats)
         self.auto_killer_worker.status_changed.connect(self._on_worker_status_changed)
+        self.auto_killer_worker.explorer_restored.connect(self._on_explorer_restored)
 
         # AutoKillerView controls
         self.view_auto.blacklist_updated.connect(self.auto_killer_worker.reload_blacklist)
@@ -314,10 +463,13 @@ class MainWindow(QMainWindow):
         # Optimizer Automation signals
         self.auto_ram_worker.ram_auto_cleaned.connect(self.view_opt.on_ram_auto_cleaned)
 
-        # Settings saved & live theme switch
+        # Settings saved, hotkey status, admin relaunch & live theme switch
         self.view_tweaks.tweaks_updated.connect(self.view_hard.refresh_tweaks_summary)
         self.view_set.settings_saved.connect(self._on_settings_saved)
         self.view_set.theme_changed.connect(self._on_theme_changed)
+        self.view_set.relaunch_admin_requested.connect(self._relaunch_as_admin)
+        if hasattr(self, "hotkey_mgr"):
+            self.view_set.update_hotkey_status(self.hotkey_mgr.get_status())
 
     def _switch_page(self, index: int):
         for i, btn in enumerate(self.nav_buttons):
@@ -413,7 +565,7 @@ class MainWindow(QMainWindow):
 
         self.tray_icon = QSystemTrayIcon(self)
         self.tray_icon.setIcon(self._create_tray_icon())
-        self.tray_icon.setToolTip("WinGame // Hardware & Gaming Optimizer")
+        self.tray_icon.setToolTip("Wingame // Hardware & Gaming Optimizer")
 
         tray_menu = QMenu()
         tray_menu.setStyleSheet(f"""
@@ -442,7 +594,7 @@ class MainWindow(QMainWindow):
         """)
 
         # Open Window
-        act_open = QAction("⊞ Open WinGame", self)
+        act_open = QAction("⊞ Open Wingame", self)
         act_open.triggered.connect(self._restore_from_tray)
         tray_menu.addAction(act_open)
 
@@ -468,7 +620,7 @@ class MainWindow(QMainWindow):
         tray_menu.addSeparator()
 
         # Exit Completely
-        act_exit = QAction("✕ Exit WinGame Completely", self)
+        act_exit = QAction("✕ Exit Wingame Completely", self)
         act_exit.triggered.connect(self._exit_completely)
         tray_menu.addAction(act_exit)
 
@@ -489,17 +641,38 @@ class MainWindow(QMainWindow):
         self.activateWindow()
         self.raise_()
 
-    def _tray_clean_ram(self, mode: str):
-        res = SystemOptimizer.clean_ram(mode=mode)
-        freed = res.get("freed_mb", 0)
-        mode_name = res.get("mode_name", "Clean")
+    def _show_tray_toast(self, title: str, message: str, duration_ms: int = 2800):
+        """Shows a clean Windows System Tray notification if notifications are enabled."""
         if self.config_mgr.get("show_notifications", True) and hasattr(self, "tray_icon") and self.tray_icon.isVisible():
-            self.tray_icon.showMessage(
-                "WinGame Memory Optimizer",
-                f"{mode_name}: {freed} MB freed instantly!",
-                QSystemTrayIcon.MessageIcon.Information,
-                2500
-            )
+            self.tray_icon.showMessage(title, message, QSystemTrayIcon.MessageIcon.Information, duration_ms)
+
+    def _on_game_watcher_toggled(self, enabled: bool):
+        self.game_watcher.set_enabled(enabled)
+        if hasattr(self, "view_hard"):
+            self.view_hard.update_telemetry()
+        state = "ACTIVE (auto-boost enabled)" if enabled else "PAUSED (manual mode)"
+        self._show_tray_toast("Wingame Game Watcher", f"Game Watcher is now {state}.", 2200)
+
+    def _on_explorer_restored(self, message: str):
+        if hasattr(self, "view_auto"):
+            self.view_auto.add_explorer_restored_log(message)
+        self._show_tray_toast("Wingame Safety Restore", "Windows Explorer (explorer.exe) was missing and has been relaunched!", 3000)
+
+    def _tray_clean_ram(self, mode: str, source_label: str = ""):
+        res = SystemOptimizer.clean_ram(mode=mode)
+        freed = res.get("freed_mb", 0.0)
+        new_pct = res.get("new_percent", 0.0)
+        mode_name = res.get("mode_name", "Clean")
+        title = f"Wingame • {source_label}" if source_label else "Wingame Memory Optimizer"
+        if freed >= 1024:
+            freed_txt = f"{freed / 1024:.2f} GB"
+        else:
+            freed_txt = f"{freed:.0f} MB"
+        self._show_tray_toast(
+            title,
+            f"{mode_name}: {freed_txt} freed! (RAM now at {new_pct:.0f}%)",
+            2800
+        )
         if hasattr(self, "view_hard"):
             self.view_hard.update_telemetry()
         if hasattr(self, "view_opt"):
@@ -507,8 +680,21 @@ class MainWindow(QMainWindow):
 
     def _tray_toggle_killer(self):
         new_state = not self.auto_killer_worker.is_active()
+        self.config_mgr.set("auto_kill_enabled", new_state)
         self.auto_killer_worker.set_active(new_state)
-        self.view_auto.toggle_switch.setChecked(new_state)
+        if hasattr(self, "view_auto"):
+            self.view_auto.toggle_switch.blockSignals(True)
+            self.view_auto.toggle_switch.setChecked(new_state)
+            self.view_auto.toggle_switch.blockSignals(False)
+            ms = self.auto_killer_worker.interval_ms
+            if new_state:
+                self.view_auto.lbl_switch_status.setText(f"MONITORING ACTIVE ({ms}ms)")
+                self.view_auto.lbl_switch_status.setStyleSheet(f"font-weight: 800; color: {COLORS['success']}; font-size: 13px;")
+                self.view_auto.card_status.set_value(f"ACTIVE ({ms}ms)", "Continuous task scanner")
+            else:
+                self.view_auto.lbl_switch_status.setText("MONITORING PAUSED")
+                self.view_auto.lbl_switch_status.setStyleSheet(f"font-weight: 800; color: {COLORS['danger']}; font-size: 13px;")
+                self.view_auto.card_status.set_value("PAUSED", "Click switch to resume")
 
     def _exit_completely(self):
         self._is_exiting_completely = True
@@ -524,7 +710,12 @@ class MainWindow(QMainWindow):
         self.setUpdatesEnabled(False)
         try:
             apply_theme(theme_id)
-            self.setStyleSheet(get_stylesheet())
+            new_qss = get_stylesheet()
+            app_inst = QApplication.instance()
+            if app_inst is not None:
+                app_inst.setPalette(build_palette())
+                app_inst.setStyleSheet(new_qss)
+            self.setStyleSheet(new_qss)
 
             # Disconnect worker signals from old views safely before rebuilding UI
             for sig in (
@@ -533,6 +724,7 @@ class MainWindow(QMainWindow):
                 self.auto_killer_worker.process_killed,
                 self.auto_killer_worker.stats_updated,
                 self.auto_killer_worker.status_changed,
+                self.auto_killer_worker.explorer_restored,
                 self.auto_ram_worker.ram_auto_cleaned,
             ):
                 try:
@@ -584,27 +776,25 @@ class MainWindow(QMainWindow):
     def _setup_global_hotkeys(self):
         self.hotkey_mgr = GlobalHotkeyManager(self)
         self.hotkey_mgr.hotkey_triggered.connect(self._on_global_hotkey)
-        app = QApplication.instance()
-        if app is not None:
-            app.installNativeEventFilter(self.hotkey_mgr)
+        self.hotkey_mgr.registration_updated.connect(self._on_hotkey_registration_updated)
         if self.config_mgr.get("hotkeys_enabled", True):
             self.hotkey_mgr.register_all()
 
+    def _on_hotkey_registration_updated(self, status_map: dict):
+        if hasattr(self, "view_set"):
+            self.view_set.update_hotkey_status(status_map)
+
     def _on_global_hotkey(self, action: str):
         if action == "deep_ram":
-            self._tray_clean_ram("industrial")
+            self._tray_clean_ram("industrial", source_label="Ctrl + Shift + R")
         elif action == "quick_ram":
-            self._tray_clean_ram("quick")
+            self._tray_clean_ram("quick", source_label="Ctrl + Shift + Q")
         elif action == "toggle_killer":
             self._tray_toggle_killer()
-            if self.config_mgr.get("show_notifications", True) and hasattr(self, "tray_icon") and self.tray_icon.isVisible():
-                state = "ACTIVE" if self.auto_killer_worker.is_active() else "PAUSED"
-                self.tray_icon.showMessage(
-                    "WinGame Auto-Killer",
-                    f"Auto-Killer toggled via hotkey: {state}",
-                    QSystemTrayIcon.MessageIcon.Information,
-                    2000
-                )
+            is_on = self.auto_killer_worker.is_active()
+            ms = self.auto_killer_worker.interval_ms
+            msg = f"Auto-Killer ACTIVE ({ms} ms)" if is_on else "Auto-Killer PAUSED (explorer.exe verified ✓)"
+            self._show_tray_toast("Wingame • Ctrl + Shift + K", msg, 2500)
 
     def _on_settings_saved(self):
         self.auto_killer_worker.reload_blacklist()
@@ -618,6 +808,15 @@ class MainWindow(QMainWindow):
                 self.hotkey_mgr.register_all()
             else:
                 self.hotkey_mgr.unregister_all()
+            if hasattr(self, "view_set"):
+                self.view_set.update_hotkey_status(self.hotkey_mgr.get_status())
+        if hasattr(self, "_stats_heartbeat_timer"):
+            if self.config_mgr.get("anonymous_stats_enabled", True):
+                if not self._stats_heartbeat_timer.isActive():
+                    self._stats_heartbeat_timer.start(30000)
+                track_wingame_heartbeat()
+            else:
+                self._stats_heartbeat_timer.stop()
         self._on_worker_status_changed(self.auto_killer_worker.is_active())
 
     def closeEvent(self, event):
@@ -627,13 +826,17 @@ class MainWindow(QMainWindow):
             self.hide()
             if self.config_mgr.get("show_notifications", True) and not self._tray_notified_once:
                 self.tray_icon.showMessage(
-                    "WinGame Active in Background",
-                    "WinGame continues protecting your PC in the tray. Double-click the tray icon to reopen.",
+                    "Wingame Active in Background",
+                    "Wingame continues protecting your PC in the tray. Double-click the tray icon to reopen.",
                     QSystemTrayIcon.MessageIcon.Information,
                     2500
                 )
                 self._tray_notified_once = True
         else:
+            if hasattr(self, "_stats_heartbeat_timer"):
+                self._stats_heartbeat_timer.stop()
+            if self.config_mgr.get("anonymous_stats_enabled", True):
+                track_wingame_exit()
             if hasattr(self, "hotkey_mgr"):
                 self.hotkey_mgr.unregister_all()
             self.auto_killer_worker.stop()

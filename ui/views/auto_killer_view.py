@@ -500,6 +500,34 @@ class AutoKillerView(QWidget):
         except Exception:
             pass
 
+    def add_explorer_restored_log(self, message: str):
+        """Logs automatic Windows Explorer restoration in the Live Execution Feed."""
+        try:
+            from datetime import datetime
+            self.log_table.setUpdatesEnabled(False)
+            row = 0
+            self.log_table.insertRow(row)
+
+            time_item = QTableWidgetItem(datetime.now().strftime("%H:%M:%S"))
+            time_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+            time_item.setForeground(QBrush(QColor(COLORS["text_secondary"])))
+            self.log_table.setItem(row, 0, time_item)
+
+            name_item = QTableWidgetItem("  explorer.exe (Auto-Restored)")
+            name_item.setFont(QFont("Segoe UI", 9, QFont.Weight.Bold))
+            name_item.setForeground(QBrush(QColor(COLORS["primary"])))
+            self.log_table.setItem(row, 1, name_item)
+
+            pid_widget = self._create_badge_widget("SHELL", "#EFF6FF", "#1D4ED8", "#93C5FD")
+            self.log_table.setCellWidget(row, 2, pid_widget)
+
+            res_widget = self._create_badge_widget("↻ RESTORED", "#DBEAFE", "#1D4ED8", "#93C5FD")
+            self.log_table.setCellWidget(row, 3, res_widget)
+        except Exception as e:
+            print(f"[AutoKillerView] add_explorer_restored_log error: {e}")
+        finally:
+            self.log_table.setUpdatesEnabled(True)
+
     def _clear_logs(self):
         try:
             self.log_table.setRowCount(0)

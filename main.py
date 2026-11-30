@@ -6,9 +6,28 @@ import ctypes
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 
+def _is_running_as_msix() -> bool:
+    """Returns True when Wingame is running as a Microsoft Store (MSIX) package."""
+    try:
+        # 1. Explicit Store build marker file (guarantees no UAC even during Store test harnesses)
+        if getattr(sys, "frozen", False):
+            exe_dir = os.path.dirname(sys.executable)
+            if os.path.exists(os.path.join(exe_dir, "store_build.flag")):
+                return True
+        # 2. Official Windows AppModel API: GetCurrentPackageFullName
+        kernel32 = ctypes.windll.kernel32
+        length = ctypes.c_uint32(0)
+        rc = kernel32.GetCurrentPackageFullName(ctypes.byref(length), None)
+        # 0 = ERROR_SUCCESS, 122 = ERROR_INSUFFICIENT_BUFFER (both mean packaged MSIX);
+        # 15700 = APPMODEL_ERROR_NO_PACKAGE (unpackaged Win32 / GitHub build)
+        return rc in (0, 122)
+    except Exception:
+        return False
+
+
 def _ensure_admin_privileges():
-    """Relaunches WinGame with Administrator privileges (required for full WinMemoryCleaner kernel RAM purge)."""
-    if "--no-uac" in sys.argv:
+    """Relaunches Wingame with Administrator privileges for unpackaged GitHub builds only."""
+    if "--no-uac" in sys.argv or _is_running_as_msix():
         return
     try:
         if ctypes.windll.shell32.IsUserAnAdmin():
@@ -34,15 +53,18 @@ def _ensure_admin_privileges():
 
 _ensure_admin_privileges()
 
+from core.logger_engine import install_exception_hooks
+install_exception_hooks()
+
 from PyQt6.QtWidgets import QApplication
 from PyQt6.QtCore import Qt
 from ui.splash_screen import SplashScreen
 from ui.main_window import MainWindow
 
 def main():
-    # Ensure Windows Taskbar displays WinGame's custom logo instead of Python's icon
+    # Ensure Windows Taskbar displays Wingame's custom logo instead of Python's icon
     try:
-        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("WinGame.Optimizer.App")
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Wingame.Optimizer.App")
     except Exception:
         pass
 
@@ -53,8 +75,10 @@ def main():
         QApplication.setAttribute(Qt.ApplicationAttribute.AA_UseHighDpiPixmaps, True)
 
     app = QApplication(sys.argv)
-    app.setApplicationName("WinGame")
-    app.setOrganizationName("WinGame")
+    # Use Fusion style so Windows 11 dark-mode system chrome never overrides Light/Mint QComboBox popups
+    app.setStyle("Fusion")
+    app.setApplicationName("Wingame")
+    app.setOrganizationName("Wingame")
 
     # If launched with --minimized (e.g. from Windows boot startup), run silently in tray
     if "--minimized" in sys.argv:

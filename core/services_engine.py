@@ -114,7 +114,15 @@ class ServicesEngine:
     def stop_service(service_name: str) -> tuple[bool, str]:
         """Stops a Windows service using sc.exe."""
         try:
-            res = subprocess.run(["sc.exe", "stop", service_name], capture_output=True, text=True, shell=True)
+            si = subprocess.STARTUPINFO()
+            si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+            si.wShowWindow = 0
+            res = subprocess.run(
+                ["sc.exe", "stop", service_name],
+                capture_output=True, text=True, shell=False,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000),
+                startupinfo=si,
+            )
             if res.returncode == 0 or "STOP_PENDING" in res.stdout or "STOPPED" in res.stdout:
                 return True, f"Service '{service_name}' stopped."
             return False, res.stdout or res.stderr or "Requires Administrator privileges."
@@ -125,7 +133,15 @@ class ServicesEngine:
     def start_service(service_name: str) -> tuple[bool, str]:
         """Starts a Windows service using sc.exe."""
         try:
-            res = subprocess.run(["sc.exe", "start", service_name], capture_output=True, text=True, shell=True)
+            si = subprocess.STARTUPINFO()
+            si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+            si.wShowWindow = 0
+            res = subprocess.run(
+                ["sc.exe", "start", service_name],
+                capture_output=True, text=True, shell=False,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000),
+                startupinfo=si,
+            )
             if res.returncode == 0 or "START_PENDING" in res.stdout or "RUNNING" in res.stdout:
                 return True, f"Service '{service_name}' started."
             return False, res.stdout or res.stderr or "Requires Administrator privileges."
@@ -140,7 +156,15 @@ class ServicesEngine:
         # Mode for sc.exe: auto | demand | disabled
         sc_mode = "disabled" if mode == "disabled" else ("auto" if mode == "auto" else "demand")
         try:
-            res = subprocess.run(["sc.exe", "config", service_name, f"start={sc_mode}"], capture_output=True, text=True, shell=True)
+            si = subprocess.STARTUPINFO()
+            si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+            si.wShowWindow = 0
+            res = subprocess.run(
+                ["sc.exe", "config", service_name, f"start={sc_mode}"],
+                capture_output=True, text=True, shell=False,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000),
+                startupinfo=si,
+            )
             if res.returncode == 0 or "SUCCESS" in res.stdout:
                 return True, f"Service '{service_name}' startup type changed to {sc_mode}."
             return False, res.stdout or res.stderr or "Requires Administrator privileges."

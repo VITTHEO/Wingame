@@ -77,6 +77,18 @@ class GameEngine:
                                     appid = l.split('"appid"')[1].strip().strip('"')
 
                             if name and installdir:
+                                low_name = name.lower()
+                                # Skip Steam runtime/redistributable tools that are not playable games
+                                if appid == "228980" or any(
+                                    skip in low_name for skip in (
+                                        "steamworks common redistributables",
+                                        "steam linux runtime",
+                                        "proton ",
+                                        "proton experimental",
+                                        "steamvr",
+                                    )
+                                ):
+                                    continue
                                 game_dir = os.path.join(steamapps, "common", installdir)
                                 main_exe = GameEngine._find_game_exe(game_dir, name)
                                 game_id = f"steam_{appid}"
@@ -223,6 +235,17 @@ class GameEngine:
         return True, f"Game '{name}' successfully added!"
 
     @staticmethod
+    def remove_custom_game(game_id: str) -> tuple[bool, str]:
+        """Removes a user-added custom local game."""
+        cfg = ConfigManager()
+        custom_games = cfg.get("custom_games", [])
+        new_list = [g for g in custom_games if g.get("id") != game_id]
+        if len(new_list) == len(custom_games):
+            return False, "Only custom local games can be removed."
+        cfg.set("custom_games", new_list)
+        return True, "Custom game removed from library."
+
+    @staticmethod
     def update_game_settings(game_id: str, new_settings: Dict[str, Any]):
         """Saves custom optimization settings for a specific game."""
         cfg = ConfigManager()
@@ -253,9 +276,11 @@ class GameEngine:
 class GameWatcherThread(QThread):
     """
     Background daemon that monitors running games and applies per-game optimization profiles.
+    Can be toggled ON/OFF cleanly from Game Booster.
     """
-    game_boost_applied = pyqtSignal(str, str) # game_name, action_summary
-    game_closed = pyqtSignal(str)             # game_name
+    game_boost_applied = pyqtSignal(str, str)  # game_name, action_summary
+    game_closed = pyqtSignal(str)              # game_name
+    watcher_status_changed = pyqtSignal(bool)  # is_enabled
 
     PRIORITY_MAP = {
         "Normal": psutil.NORMAL_PRIORITY_CLASS,
@@ -269,7 +294,26 @@ class GameWatcherThread(QThread):
         self.auto_killer_ref = auto_killer_ref
         self.mutex = QMutex()
         self._running = True
-        self.active_boosted_game = None # (game_dict, pid, explorer_killed_flag)
+        self._enabled = ConfigManager().get("game_watcher_enabled", False)
+        self.active_boosted_game = None  # (game_dict, pid, explorer_killed_flag)
+
+    def set_enabled(self, enabled: bool):
+        restore_exp = False
+        with QMutexLocker(self.mutex):
+            self._enabled = bool(enabled)
+            if not self._enabled and self.active_boosted_game:
+                _g, _pid, exp_killed = self.active_boosted_game
+                if exp_killed:
+                    restore_exp = True
+                self.active_boosted_game = None
+        ConfigManager().set("game_watcher_enabled", bool(enabled))
+        if restore_exp:
+            SystemOptimizer.ensure_explorer_running()
+        self.watcher_status_changed.emit(bool(enabled))
+
+    def is_enabled(self) -> bool:
+        with QMutexLocker(self.mutex):
+            return self._enabled
 
     def stop(self):
         with QMutexLocker(self.mutex):
@@ -281,11 +325,13 @@ class GameWatcherThread(QThread):
             with QMutexLocker(self.mutex):
                 if not self._running:
                     break
+                enabled = self._enabled
 
-            try:
-                self._check_games_status()
-            except Exception as e:
-                print(f"[GameWatcher] Error: {e}")
+            if enabled:
+                try:
+                    self._check_games_status()
+                except Exception as e:
+                    print(f"[GameWatcher] Error: {e}")
 
             time.sleep(1.5)
 
@@ -308,8 +354,8 @@ class GameWatcherThread(QThread):
                 # Game just closed!
                 game_name = game_data.get("name", "Game")
                 if exp_killed:
-                    # Restore Windows Explorer
-                    SystemOptimizer.restart_explorer()
+                    # Restore Windows Explorer safely if not already running
+                    SystemOptimizer.ensure_explorer_running()
                 
                 self.game_closed.emit(game_name)
                 self.active_boosted_game = None

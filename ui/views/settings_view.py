@@ -5,13 +5,14 @@ import subprocess
 import webbrowser
 import psutil
 from PyQt6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QComboBox,
+    QApplication, QWidget, QVBoxLayout, QHBoxLayout, QLabel, QComboBox,
     QFrame, QMessageBox, QScrollArea, QPushButton, QGridLayout, QLineEdit
 )
 from PyQt6.QtCore import Qt, pyqtSignal, QTimer
 from config import ConfigManager, DEFAULT_CONFIG
 from core.startup_engine import StartupEngine
 from core.winmemorycleaner import is_admin
+from core.logger_engine import get_log_dir, build_diagnostic_report
 from core.update_engine import (
     APP_VERSION, DEFAULT_GITHUB_REPO, UpdateEngine,
     UpdateCheckerThread, UpdateDownloadThread
@@ -120,6 +121,7 @@ class ThemeCard(QFrame):
 class SettingsView(QWidget):
     settings_saved = pyqtSignal()
     theme_changed = pyqtSignal(str)
+    relaunch_admin_requested = pyqtSignal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -128,6 +130,7 @@ class SettingsView(QWidget):
         self._update_thread = None
         self._download_thread = None
         self._latest_update_info = None
+        self._hotkey_status_map = {}
         self._setup_ui()
 
     def _make_section_card(self, icon: str, title: str, subtitle: str) -> tuple[QFrame, QVBoxLayout]:
@@ -209,7 +212,7 @@ class SettingsView(QWidget):
         title_box.addWidget(lbl_sub)
         hdr_row.addLayout(title_box, 1)
 
-        # Admin status pill
+        # Admin status pill + optional 1-click Relaunch as Admin button when in Standard Mode
         admin_ok = is_admin()
         badge_bg = COLORS["tweaks_bg"] if admin_ok else COLORS["storage_bg"]
         badge_fg = COLORS["tweaks_fg"] if admin_ok else COLORS["storage_fg"]
@@ -224,12 +227,19 @@ class SettingsView(QWidget):
             border-radius: 10px;
         """)
         hdr_row.addWidget(lbl_admin, 0, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+
+        if not admin_ok:
+            self.btn_elevate = AnimatedButton("🛡️ Relaunch as Admin", variant="primary", compact=True)
+            self.btn_elevate.setFixedHeight(30)
+            self.btn_elevate.setMinimumWidth(155)
+            self.btn_elevate.clicked.connect(self.relaunch_admin_requested.emit)
+            hdr_row.addWidget(self.btn_elevate, 0, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         layout.addLayout(hdr_row)
 
         # ---------------- SECTION 1: APPEARANCE & THEMES ----------------
         theme_card, theme_layout = self._make_section_card(
             "🎨", "Appearance & Themes",
-            "Switch WinGame's color palette instantly — changes are saved automatically"
+            "Switch Wingame's color palette instantly — changes are saved automatically"
         )
 
         theme_grid = QHBoxLayout()
@@ -259,8 +269,8 @@ class SettingsView(QWidget):
 
         self.sw_autostart = AnimatedToggleSwitch(checked=StartupEngine.is_run_at_startup())
         gen_layout.addLayout(self._make_row(
-            "Start WinGame automatically with Windows (minimized)",
-            "Launch WinGame silently in the background on boot so your PC stays optimized from the start.",
+            "Start Wingame automatically with Windows (minimized)",
+            "Launch Wingame silently in the background on boot so your PC stays optimized from the start.",
             self.sw_autostart
         ))
         self._add_divider(gen_layout)
@@ -278,6 +288,14 @@ class SettingsView(QWidget):
             "Skip startup splash animation",
             "Open the main dashboard immediately without waiting for the startup loading animation.",
             self.sw_skip_splash
+        ))
+        self._add_divider(gen_layout)
+
+        self.sw_anon_stats = AnimatedToggleSwitch(checked=self.config_mgr.get("anonymous_stats_enabled", True))
+        gen_layout.addLayout(self._make_row(
+            "Anonymous usage statistics (opt-out anytime)",
+            "Sends only app version, Windows version, and 2-letter country code to ez.websr.gg/wingame/stats (no IP, no personal data; respects DO_NOT_TRACK=1).",
+            self.sw_anon_stats
         ))
         layout.addWidget(gen_card)
 
@@ -339,7 +357,7 @@ class SettingsView(QWidget):
         self.sw_hotkeys = AnimatedToggleSwitch(checked=self.config_mgr.get("hotkeys_enabled", True))
         hk_layout.addLayout(self._make_row(
             "Enable Global Windows Hotkeys",
-            "Listen for system-wide keyboard shortcuts even when WinGame is minimized to the System Tray.",
+            "Listen for system-wide keyboard shortcuts even when Wingame is minimized to the System Tray.",
             self.sw_hotkeys
         ))
         self._add_divider(hk_layout)
@@ -381,29 +399,33 @@ class SettingsView(QWidget):
             pl.addWidget(lbl_a)
             hk_grid.addWidget(pill, 1)
         hk_layout.addLayout(hk_grid)
+
+        self.lbl_hk_status = QLabel("● Hotkey engine ready (native Win32 listener)")
+        self.lbl_hk_status.setStyleSheet(f"font-size: 11px; font-weight: 700; color: {COLORS['success']};")
+        hk_layout.addWidget(self.lbl_hk_status)
         layout.addWidget(hk_card)
 
         # ---------------- SECTION 3C: UPDATES & VERSION ----------------
         upd_card, upd_layout = self._make_section_card(
             "🔄", f"Updates & Version  ({APP_VERSION})",
-            "Check GitHub Releases for new WinGame versions and install updates in one click"
+            "Check GitHub Releases for new Wingame versions and install updates in one click"
         )
 
         self.sw_auto_update = AnimatedToggleSwitch(checked=self.config_mgr.get("auto_check_updates", True))
         upd_layout.addLayout(self._make_row(
             "Check for updates automatically on startup",
-            "Silently queries GitHub Releases in the background when WinGame starts.",
+            "Silently queries GitHub Releases in the background when Wingame starts.",
             self.sw_auto_update
         ))
         self._add_divider(upd_layout)
 
         self.input_github_repo = QLineEdit()
         self.input_github_repo.setText(self.config_mgr.get("github_repo", DEFAULT_GITHUB_REPO))
-        self.input_github_repo.setPlaceholderText("username/WinGame")
+        self.input_github_repo.setPlaceholderText("username/Wingame")
         self.input_github_repo.setFixedWidth(250)
         upd_layout.addLayout(self._make_row(
             "GitHub Repository (owner/repo)",
-            "Repository checked for latest GitHub Releases (e.g. YourName/WinGame).",
+            "Repository checked for latest GitHub Releases (e.g. YourName/Wingame).",
             self.input_github_repo
         ))
         self._add_divider(upd_layout)
@@ -471,6 +493,36 @@ class SettingsView(QWidget):
             pl.addWidget(lv)
             env_grid.addWidget(pill, idx // 2, idx % 2)
         sys_layout.addLayout(env_grid)
+
+        self._add_divider(sys_layout)
+
+        # Diagnostics & Crash Logs Row (#6)
+        diag_row = QHBoxLayout()
+        diag_row.setSpacing(10)
+        diag_info = QVBoxLayout()
+        diag_info.setSpacing(2)
+        lbl_diag_t = QLabel("🩺 Crash Logs & Diagnostic Report")
+        lbl_diag_t.setStyleSheet(f"font-size: 13px; font-weight: 700; color: {COLORS['text_primary']};")
+        lbl_diag_s = QLabel("Automatic rotating crash log in AppData. Copy a safe diagnostic summary to paste on GitHub Issues.")
+        lbl_diag_s.setStyleSheet(f"font-size: 11px; color: {COLORS['text_secondary']};")
+        lbl_diag_s.setWordWrap(True)
+        diag_info.addWidget(lbl_diag_t)
+        diag_info.addWidget(lbl_diag_s)
+        diag_row.addLayout(diag_info, 1)
+
+        self.btn_open_logs = AnimatedButton("📂 Open Logs", variant="secondary", compact=True)
+        self.btn_open_logs.setMinimumWidth(118)
+        self.btn_open_logs.setFixedHeight(32)
+        self.btn_open_logs.clicked.connect(self._open_logs_folder)
+        diag_row.addWidget(self.btn_open_logs)
+
+        self.btn_copy_diag = AnimatedButton("📋 Copy Bug Report", variant="primary", compact=True)
+        self.btn_copy_diag.setMinimumWidth(150)
+        self.btn_copy_diag.setFixedHeight(32)
+        self.btn_copy_diag.clicked.connect(self._copy_diagnostic_report)
+        diag_row.addWidget(self.btn_copy_diag)
+        sys_layout.addLayout(diag_row)
+
         layout.addWidget(sys_card)
 
         # ---------------- FEEDBACK TOAST BANNER ----------------
@@ -529,11 +581,48 @@ class SettingsView(QWidget):
         except Exception:
             pass
 
+    def _open_logs_folder(self):
+        try:
+            subprocess.Popen(["explorer.exe", get_log_dir()])
+        except Exception:
+            pass
+
+    def _copy_diagnostic_report(self):
+        try:
+            report = build_diagnostic_report(self._hotkey_status_map)
+            cb = QApplication.clipboard()
+            if cb is not None:
+                cb.setText(report)
+            self._show_toast("✓ Diagnostic report copied to clipboard! Paste it directly in a GitHub Issue.")
+        except Exception as e:
+            self._show_toast(f"⚠️ Failed to copy diagnostic report: {e}")
+
+    def update_hotkey_status(self, status_map: dict):
+        self._hotkey_status_map = dict(status_map or {})
+        if not hasattr(self, "lbl_hk_status"):
+            return
+        if not self.config_mgr.get("hotkeys_enabled", True):
+            self.lbl_hk_status.setText("○ Global hotkeys paused in Settings")
+            self.lbl_hk_status.setStyleSheet(f"font-size: 11px; font-weight: 700; color: {COLORS['text_muted']};")
+            return
+        total = len(self._hotkey_status_map)
+        native_cnt = sum(1 for v in self._hotkey_status_map.values() if v == "native")
+        fb_cnt = sum(1 for v in self._hotkey_status_map.values() if v == "fallback")
+        if total == 0:
+            self.lbl_hk_status.setText("⏳ Initializing global hotkey engine...")
+            self.lbl_hk_status.setStyleSheet(f"font-size: 11px; font-weight: 700; color: {COLORS['text_secondary']};")
+        elif fb_cnt == 0:
+            self.lbl_hk_status.setText(f"● {native_cnt}/{total} Global shortcuts active (Native Win32 • 0% CPU)")
+            self.lbl_hk_status.setStyleSheet(f"font-size: 11px; font-weight: 700; color: {COLORS['success']};")
+        else:
+            self.lbl_hk_status.setText(f"● {total}/{total} Global shortcuts active ({native_cnt} Native, {fb_cnt} Fallback)")
+            self.lbl_hk_status.setStyleSheet(f"font-size: 11px; font-weight: 700; color: {COLORS['primary']};")
+
     def _reset_defaults(self):
         reply = QMessageBox.question(
             self,
             "Reset Configuration",
-            "Reset all WinGame settings to their default values?\n(Your blacklist will be restored to defaults and theme to Sparkle Light.)",
+            "Reset all Wingame settings to their default values?\n(Your blacklist will be restored to defaults and theme to Light.)",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
         )
         if reply == QMessageBox.StandardButton.Yes:
@@ -542,6 +631,7 @@ class SettingsView(QWidget):
             self.config_mgr.set("minimize_to_tray", True)
             self.config_mgr.set("show_notifications", True)
             self.config_mgr.set("skip_splash", False)
+            self.config_mgr.set("anonymous_stats_enabled", True)
             self.config_mgr.set("hotkeys_enabled", True)
             self.config_mgr.set("auto_check_updates", True)
             self.config_mgr.set("auto_ram_mode", "industrial")
@@ -594,7 +684,7 @@ class SettingsView(QWidget):
                 webbrowser.open(html_url)
             return
 
-        fname = self._latest_update_info.get("installer_name") or "WinGame_Installer.exe"
+        fname = self._latest_update_info.get("installer_name") or "Wingame_Installer.exe"
         self.btn_install_update.setEnabled(False)
         self.btn_install_update.setText("⏳ Downloading 0%")
         self.lbl_update_status.setText(f"Downloading {fname}...")
@@ -622,14 +712,20 @@ class SettingsView(QWidget):
         self.config_mgr.set("minimize_to_tray", self.sw_tray.isChecked())
         self.config_mgr.set("show_notifications", self.sw_notifs.isChecked())
         self.config_mgr.set("skip_splash", self.sw_skip_splash.isChecked())
+        self.config_mgr.set("anonymous_stats_enabled", self.sw_anon_stats.isChecked())
         self.config_mgr.set("hotkeys_enabled", self.sw_hotkeys.isChecked())
         self.config_mgr.set("auto_check_updates", self.sw_auto_update.isChecked())
         repo = self.input_github_repo.text().strip() or DEFAULT_GITHUB_REPO
         self.config_mgr.set("github_repo", repo)
         self.config_mgr.set("auto_ram_mode", "industrial" if self.combo_ram_mode.currentIndex() == 0 else "quick")
 
-        # Configure boot startup in Windows registry
-        StartupEngine.set_run_at_startup(self.sw_autostart.isChecked())
+        # Configure boot startup (supports both GitHub HKCU\Run and Microsoft Store MSIX StartupTask)
+        st_ok, st_msg = StartupEngine.set_run_at_startup(self.sw_autostart.isChecked())
+        if not st_ok:
+            self.sw_autostart.setChecked(StartupEngine.is_run_at_startup())
 
         self.settings_saved.emit()
-        self._show_toast("✓ Configuration and startup preferences saved successfully!")
+        if st_ok:
+            self._show_toast("✓ Configuration and startup preferences saved successfully!")
+        else:
+            self._show_toast(f"⚠️ Settings saved — Startup notice: {st_msg}")

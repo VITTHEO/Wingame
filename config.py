@@ -6,7 +6,7 @@ import json
 def _resolve_config_path() -> str:
     if getattr(sys, "frozen", False):
         appdata = os.environ.get("APPDATA") or os.path.expanduser("~")
-        cfg_dir = os.path.join(appdata, "VIT THEO", "WinGame")
+        cfg_dir = os.path.join(appdata, "VIT THEO", "Wingame")
         os.makedirs(cfg_dir, exist_ok=True)
         return os.path.join(cfg_dir, "config.json")
     return os.path.join(os.path.dirname(os.path.abspath(__file__)), "config.json")
@@ -34,6 +34,9 @@ PROTECTED_PROCESSES = {
 DEFAULT_CONFIG = {
     "auto_kill_interval_ms": 250,
     "auto_kill_enabled": False,
+    "game_watcher_enabled": False,
+    "anonymous_stats_enabled": True,
+    "dismiss_admin_prompt": False,
     "kill_children": True,
     "blacklist": [
         "OneDrive.exe",
@@ -94,7 +97,7 @@ class ConfigManager:
 
         clean_lower = name.lower()
         if clean_lower in PROTECTED_PROCESSES or clean_lower.replace(".exe", "") in PROTECTED_PROCESSES:
-            return False, f"'{name}' cannot be killed (required for WinGames runtime or Windows kernel)."
+            return False, f"'{name}' cannot be killed (required for Wingame runtime or Windows kernel)."
 
         lower_list = [p.lower() for p in self.config.get("blacklist", [])]
         if clean_lower in lower_list:

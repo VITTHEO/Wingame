@@ -201,14 +201,19 @@ class SystemOptimizer:
     @staticmethod
     def flush_dns() -> Dict[str, Any]:
         """
-        Flushes Windows DNS Resolver cache via ipconfig.
+        Flushes Windows DNS Resolver cache via ipconfig (hidden, no console flash).
         """
         try:
+            si = subprocess.STARTUPINFO()
+            si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+            si.wShowWindow = 0
             res = subprocess.run(
                 ["ipconfig", "/flushdns"],
                 capture_output=True,
                 text=True,
-                shell=True
+                shell=False,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000),
+                startupinfo=si,
             )
             success = res.returncode == 0
             return {
@@ -219,12 +224,40 @@ class SystemOptimizer:
             return {"success": False, "output": str(e)}
 
     @staticmethod
+    def is_explorer_running() -> bool:
+        """Returns True if at least one explorer.exe process is currently running."""
+        for proc in psutil.process_iter(["name"]):
+            try:
+                if (proc.info.get("name") or "").lower() == "explorer.exe":
+                    return True
+            except (psutil.NoSuchProcess, psutil.AccessDenied):
+                continue
+        return False
+
+    @classmethod
+    def ensure_explorer_running(cls) -> Dict[str, Any]:
+        """Checks if explorer.exe is running; launches it automatically if missing."""
+        if cls.is_explorer_running():
+            return {"restored": False, "success": True, "output": "Windows Explorer is already running."}
+        try:
+            exp_path = os.path.expandvars(r"%WINDIR%\explorer.exe")
+            if not os.path.exists(exp_path):
+                exp_path = "explorer.exe"
+            subprocess.Popen([exp_path], shell=False)
+            return {"restored": True, "success": True, "output": "Windows Explorer was missing and has been restored."}
+        except Exception as e:
+            return {"restored": False, "success": False, "output": str(e)}
+
+    @staticmethod
     def restart_explorer() -> Dict[str, Any]:
         """
         Launches or restarts Windows Explorer.
         """
         try:
-            subprocess.Popen(["explorer.exe"], shell=False)
+            exp_path = os.path.expandvars(r"%WINDIR%\explorer.exe")
+            if not os.path.exists(exp_path):
+                exp_path = "explorer.exe"
+            subprocess.Popen([exp_path], shell=False)
             return {"success": True, "output": "Windows Explorer started successfully."}
         except Exception as e:
             return {"success": False, "output": str(e)}

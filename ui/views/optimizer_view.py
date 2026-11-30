@@ -194,7 +194,7 @@ class OptimizerView(QWidget):
 
         # 2. Timer Auto-Clean: every X sec/min/hours
         row_timer = QHBoxLayout()
-        self.chk_timer = QCheckBox("Auto-Clean Cache & RAM periodically every:")
+        self.chk_timer = QCheckBox("Auto-Clean Cache && RAM periodically every:")
         self.chk_timer.setChecked(self.config_mgr.get("auto_ram_timer_enabled", False))
         self.chk_timer.setStyleSheet(f"color: {COLORS['text_primary']}; font-weight: 600;")
         row_timer.addWidget(self.chk_timer)
@@ -211,7 +211,7 @@ class OptimizerView(QWidget):
         idx = self.combo_timer_unit.findText(unit_saved)
         if idx >= 0:
             self.combo_timer_unit.setCurrentIndex(idx)
-        self.combo_timer_unit.setFixedWidth(110)
+        self.combo_timer_unit.setFixedWidth(128)
         row_timer.addWidget(self.combo_timer_unit)
         row_timer.addStretch()
         ac_layout.addLayout(row_timer)
@@ -229,7 +229,7 @@ class OptimizerView(QWidget):
         ])
         saved_mode = self.config_mgr.get("auto_ram_mode", "industrial")
         self.combo_auto_mode.setCurrentIndex(0 if saved_mode == "industrial" else 1)
-        self.combo_auto_mode.setFixedWidth(330)
+        self.combo_auto_mode.setFixedWidth(385)
         row_mode.addWidget(self.combo_auto_mode)
         row_mode.addStretch()
         ac_layout.addLayout(row_mode)

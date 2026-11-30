@@ -6,6 +6,7 @@ from PyQt6.QtWidgets import (
 from PyQt6.QtCore import Qt, QTimer, pyqtSignal, QRectF
 from PyQt6.QtGui import QColor, QFont, QPixmap, QPainter, QPainterPath
 from ui.styles import COLORS
+from core.update_engine import APP_VERSION
 
 
 def _load_rounded_logo(size: int) -> QPixmap:
@@ -69,7 +70,7 @@ class SplashScreen(QWidget):
             (35, "🎮 Scanning Steam, Riot & installed game libraries..."),
             (60, "🚀 Discovering startup applications & boot services..."),
             (85, "🎯 Preparing 250ms Auto-Killer loop & blacklist rules..."),
-            (100, "✓ Ready! Starting WinGame...")
+            (100, "✓ Ready! Starting Wingame...")
         ]
 
         self._setup_ui()
@@ -109,7 +110,7 @@ class SplashScreen(QWidget):
         logo_row.setSpacing(14)
         logo_row.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
-        # Real WinGame Logo
+        # Real Wingame Logo
         logo_pm = _load_rounded_logo(68)
         if not logo_pm.isNull():
             lbl_logo = QLabel()
@@ -140,7 +141,7 @@ class SplashScreen(QWidget):
 
         t_row = QHBoxLayout()
         t_row.setSpacing(8)
-        lbl_name = QLabel("WinGame")
+        lbl_name = QLabel("Wingame")
         lbl_name.setStyleSheet(f"font-size: 28px; font-weight: 900; color: {COLORS['text_primary']}; letter-spacing: -0.5px;")
         t_row.addWidget(lbl_name)
 
@@ -193,7 +194,7 @@ class SplashScreen(QWidget):
 
         # Footer row with version & loading %
         foot_row = QHBoxLayout()
-        lbl_foot = QLabel("Engine BETA-0.16A • Continuous 250ms Loop")
+        lbl_foot = QLabel(f"Engine {APP_VERSION} • Continuous 250ms Loop")
         lbl_foot.setStyleSheet(f"font-size: 10px; color: {COLORS['text_muted']}; font-weight: 600;")
         foot_row.addWidget(lbl_foot)
         foot_row.addStretch()
@@ -230,7 +231,7 @@ class SplashScreen(QWidget):
             self.timer.stop()
             self.progress_bar.setValue(100)
             self.lbl_pct.setText("100%")
-            self.lbl_status.setText("✓ Ready! Starting WinGame...")
+            self.lbl_status.setText("✓ Ready! Starting Wingame...")
             # Short delay to show 100% then finish
             QTimer.singleShot(250, self._on_complete)
 

@@ -567,7 +567,7 @@ class StartupView(QWidget):
         if success:
             self.refresh_all()
         else:
-            QMessageBox.warning(self, "Permission Notice", f"{msg}\n\nRunning WinGame as Administrator may be required for system-wide keys.")
+            QMessageBox.warning(self, "Permission Notice", f"{msg}\n\nRunning Wingame as Administrator may be required for system-wide keys.")
 
     def _on_open_app_clicked(self):
         app = self._get_selected_app()
@@ -610,7 +610,7 @@ class StartupView(QWidget):
                 QMessageBox.information(self, "Service Disabled", msg)
                 self.refresh_all()
             else:
-                QMessageBox.warning(self, "Notice", f"{msg}\n\nMake sure WinGame is running with Administrator privileges.")
+                QMessageBox.warning(self, "Notice", f"{msg}\n\nMake sure Wingame is running with Administrator privileges.")
 
     def _on_stop_service_clicked(self):
         svc = self._get_selected_service()
@@ -624,7 +624,7 @@ class StartupView(QWidget):
             QMessageBox.information(self, "Service Stopped", msg)
             self.refresh_all()
         else:
-            QMessageBox.warning(self, "Notice", f"{msg}\n\nMake sure WinGame is running with Administrator privileges.")
+            QMessageBox.warning(self, "Notice", f"{msg}\n\nMake sure Wingame is running with Administrator privileges.")
 
     def _on_open_svc_clicked(self):
         svc = self._get_selected_service()

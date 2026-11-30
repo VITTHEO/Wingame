@@ -1,11 +1,12 @@
-# WinGame Multi-Theme Engine & Dynamic Stylesheets
+# Wingame Multi-Theme Engine & Dynamic Stylesheets
+from PyQt6.QtGui import QPalette, QColor
 from config import ConfigManager
 
 THEMES = {
     "sparkle_light": {
-        "name": "Sparkle Light",
+        "name": "Light",
         "emoji": "☀️",
-        "desc": "Clean & bright",
+        "desc": "Default light",
         "is_dark": False,
         "bg_main": "#F8FAFC",
         "bg_secondary": "#FFFFFF",
@@ -52,9 +53,9 @@ THEMES = {
         "warning": "#F59E0B",
     },
     "midnight_dark": {
-        "name": "Midnight Dark",
+        "name": "Dark",
         "emoji": "🌙",
-        "desc": "Deep slate & blue",
+        "desc": "Dark blue",
         "is_dark": True,
         "bg_main": "#0B1120",
         "bg_secondary": "#111827",
@@ -101,9 +102,9 @@ THEMES = {
         "warning": "#F59E0B",
     },
     "cyber_neon": {
-        "name": "Cyber Neon",
-        "emoji": "⚡",
-        "desc": "Gaming violet",
+        "name": "Purple",
+        "emoji": "🟣",
+        "desc": "Dark purple",
         "is_dark": True,
         "bg_main": "#09090B",
         "bg_secondary": "#13131A",
@@ -150,9 +151,9 @@ THEMES = {
         "warning": "#F59E0B",
     },
     "emerald_pro": {
-        "name": "Emerald Pro",
-        "emoji": "🌲",
-        "desc": "Fresh & crisp",
+        "name": "Mint",
+        "emoji": "🟢",
+        "desc": "Light green",
         "is_dark": False,
         "bg_main": "#F0FDF4",
         "bg_secondary": "#FFFFFF",
@@ -199,9 +200,9 @@ THEMES = {
         "warning": "#F59E0B",
     },
     "crimson_esports": {
-        "name": "Crimson Esports",
-        "emoji": "🔥",
-        "desc": "Obsidian & red",
+        "name": "Red",
+        "emoji": "🔴",
+        "desc": "Dark red",
         "is_dark": True,
         "bg_main": "#0F0A0C",
         "bg_secondary": "#1A1215",
@@ -260,6 +261,24 @@ COLORS = dict(THEMES[_initial_theme])
 def get_current_theme_id() -> str:
     t = ConfigManager().get("theme", "sparkle_light")
     return t if t in THEMES else "sparkle_light"
+
+
+def build_palette() -> QPalette:
+    """Builds a Qt QPalette synced with the active COLORS dict so popups (QComboBox/QMenu) always match the theme."""
+    pal = QPalette()
+    pal.setColor(QPalette.ColorRole.Window, QColor(COLORS["bg_main"]))
+    pal.setColor(QPalette.ColorRole.WindowText, QColor(COLORS["text_primary"]))
+    pal.setColor(QPalette.ColorRole.Base, QColor(COLORS["bg_card"]))
+    pal.setColor(QPalette.ColorRole.AlternateBase, QColor(COLORS["bg_table_header"]))
+    pal.setColor(QPalette.ColorRole.Text, QColor(COLORS["text_primary"]))
+    pal.setColor(QPalette.ColorRole.Button, QColor(COLORS["bg_input"]))
+    pal.setColor(QPalette.ColorRole.ButtonText, QColor(COLORS["text_primary"]))
+    pal.setColor(QPalette.ColorRole.Highlight, QColor(COLORS["primary_light"]))
+    pal.setColor(QPalette.ColorRole.HighlightedText, QColor(COLORS["primary"]))
+    pal.setColor(QPalette.ColorRole.ToolTipBase, QColor(COLORS["bg_card"]))
+    pal.setColor(QPalette.ColorRole.ToolTipText, QColor(COLORS["text_primary"]))
+    pal.setColor(QPalette.ColorRole.PlaceholderText, QColor(COLORS["text_muted"]))
+    return pal
 
 
 def apply_theme(theme_id: str) -> str:
@@ -421,13 +440,20 @@ QComboBox {{
     background-color: {COLORS['bg_input']};
     border: 1px solid {COLORS['border']};
     border-radius: 8px;
-    padding: 6px 14px;
+    padding: 6px 28px 6px 12px;
     color: {COLORS['text_primary']};
+    font-weight: 600;
+}}
+
+QComboBox:hover, QComboBox:focus {{
+    border: 1px solid {COLORS['primary']};
 }}
 
 QComboBox::drop-down {{
+    subcontrol-origin: padding;
+    subcontrol-position: top right;
+    width: 24px;
     border: none;
-    padding-right: 8px;
 }}
 
 QComboBox QAbstractItemView {{
@@ -438,6 +464,34 @@ QComboBox QAbstractItemView {{
     color: {COLORS['text_primary']};
     border-radius: 8px;
     padding: 4px;
+    outline: 0;
+}}
+
+QComboBox QAbstractItemView::item {{
+    background-color: {COLORS['bg_card']};
+    color: {COLORS['text_primary']};
+    padding: 7px 12px;
+    border-radius: 6px;
+    min-height: 24px;
+}}
+
+QComboBox QAbstractItemView::item:hover,
+QComboBox QAbstractItemView::item:selected {{
+    background-color: {COLORS['primary_light']};
+    color: {COLORS['primary']};
+}}
+
+QCheckBox::indicator {{
+    width: 16px;
+    height: 16px;
+    border-radius: 4px;
+    border: 1px solid {COLORS['border']};
+    background-color: {COLORS['bg_input']};
+}}
+
+QCheckBox::indicator:checked {{
+    background-color: {COLORS['primary']};
+    border: 1px solid {COLORS['primary']};
 }}
 
 QToolTip {{
