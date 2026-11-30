@@ -134,7 +134,7 @@ Download **`Wingame_Installer.exe`** from the [Latest Release (`BETA-0.18A`)](ht
 - Optional automatic Windows startup (`--minimized`), Desktop & Start Menu shortcuts, built-in Uninstaller, and **GitHub Update Checker**.
 
 ### Option 3 — Portable Edition
-Download **`Wingame_Portable_BETA-0.17A.zip`** from the [Latest Release](https://github.com/VITTHEO/Wingame/releases/latest), extract, and run **`Wingame.exe`**.
+Download **`Wingame_Portable_BETA-0.18A.zip`** from the [Latest Release](https://github.com/VITTHEO/Wingame/releases/latest), extract, and run **`Wingame.exe`**.
 
 ### Option 4 — Run from Source
 #### Prerequisites
