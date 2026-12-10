@@ -6,22 +6,24 @@ from PyQt6.QtWidgets import (
     QStackedWidget, QLabel, QPushButton, QFrame, QMessageBox,
     QSystemTrayIcon, QMenu, QDialog, QCheckBox, QGraphicsDropShadowEffect
 )
-from PyQt6.QtCore import Qt, QTimer, QRectF
+from PyQt6.QtCore import Qt, QTimer, QRectF, QPoint, QPropertyAnimation, QEasingCurve
 from PyQt6.QtGui import QFont, QColor, QIcon, QPixmap, QPainter, QBrush, QPen, QAction, QPainterPath
 from config import ConfigManager
 from core.process_engine import ProcessEngine
 from core.auto_killer import AutoKillerWorker
-from core.optimizer import AutoRamCleanerWorker, SystemOptimizer
+from core.optimizer import AutoRamCleanerWorker, SystemOptimizer, RamCleanWorker
 from core.game_engine import GameWatcherThread
 from core.hotkey_engine import GlobalHotkeyManager
 from core.update_engine import UpdateCheckerThread
 from core.app_stats import track_wingame_launch, track_wingame_heartbeat, track_wingame_exit
 from core.startup_engine import StartupEngine
 from core.winmemorycleaner import is_admin
-from ui.animated_widgets import AnimatedButton
+from ui.animated_widgets import AnimatedButton, AnimatedStackedWidget
+from ui.overlay_hud import MiniHudOverlay
 from ui.views.hardware_home_view import HardwareHomeView
 from ui.views.game_booster_view import GameBoosterView
 from ui.views.tweaks_view import TweaksView
+from ui.views.debloater_view import DebloaterView
 from ui.views.startup_view import StartupView
 from ui.views.services_view import ServicesView
 from ui.views.auto_killer_view import AutoKillerView
@@ -173,7 +175,7 @@ class AdminPromptDialog(QDialog):
             ),
             (
                 "⚡", "tweaks_bg", "tweaks_fg",
-                "All 40 Windows Tweaks",
+                "All 50 Windows Tweaks",
                 "Unlock gaming, low-latency & network tweaks with 1-click System Restore backup.",
             ),
             (
@@ -341,6 +343,11 @@ class MainWindow(QMainWindow):
         self.auto_ram_worker = AutoRamCleanerWorker()
         self.game_watcher = GameWatcherThread(auto_killer_ref=self.auto_killer_worker)
 
+        # Initialize Floating Mini HUD Overlay (100% anti-cheat safe)
+        self.hud_overlay = MiniHudOverlay(self.config_mgr)
+        self.hud_overlay.visibility_changed.connect(self._on_overlay_state_changed)
+        self.hud_overlay.lock_changed.connect(self._on_overlay_lock_changed)
+
         # Setup System Tray & Global Hotkeys
         self._setup_tray_icon()
         self._setup_global_hotkeys()
@@ -348,6 +355,12 @@ class MainWindow(QMainWindow):
         # Build UI
         self._setup_ui()
         self._connect_signals()
+
+        # Restore HUD Overlay if user left it active
+        if self.config_mgr.get("overlay_enabled", False):
+            QTimer.singleShot(250, lambda: self.hud_overlay.show_overlay(save=False))
+        else:
+            self._on_overlay_state_changed(False)
 
         # Start Workers
         self.auto_killer_worker.start()
@@ -464,6 +477,7 @@ class MainWindow(QMainWindow):
     def showEvent(self, event):
         super().showEvent(event)
         self._apply_dwm_titlebar()
+        self._move_nav_indicator(getattr(self, "_active_page_idx", 0), animate=False)
 
     def _setup_ui(self):
         central_widget = QWidget()
@@ -473,7 +487,8 @@ class MainWindow(QMainWindow):
         main_layout.setSpacing(0)
 
         # ----------------- SIDEBAR (SPARKLE STYLE) -----------------
-        sidebar = QFrame()
+        self.sidebar_frame = QFrame()
+        sidebar = self.sidebar_frame
         sidebar.setObjectName("SidebarFrame")
         sidebar.setFixedWidth(230)
         sidebar.setStyleSheet(f"""
@@ -520,10 +535,11 @@ class MainWindow(QMainWindow):
         s_layout.addLayout(logo_box)
         s_layout.addSpacing(18)
 
-        # Navigation Buttons (Exact Sparkle Layout)
+        # Navigation Buttons (Exact Sparkle + Bento Layout)
         self.nav_dash = SidebarButton("Dashboard", "⊞")
         self.nav_game = SidebarButton("Game Booster", "🎮")
         self.nav_tweaks = SidebarButton("Tweaks", "⚡")
+        self.nav_debloat = SidebarButton("Debloater", "🗑️")
         self.nav_start = SidebarButton("Startup", "🚀")
         self.nav_svcs = SidebarButton("Services", "⚙")
         self.nav_auto = SidebarButton("Auto-Killer", "🎯")
@@ -531,8 +547,8 @@ class MainWindow(QMainWindow):
         self.nav_set = SidebarButton("Settings", "⚙")
 
         self.nav_buttons = [
-            self.nav_dash, self.nav_game, self.nav_tweaks, self.nav_start,
-            self.nav_svcs, self.nav_auto, self.nav_clean, self.nav_set
+            self.nav_dash, self.nav_game, self.nav_tweaks, self.nav_debloat,
+            self.nav_start, self.nav_svcs, self.nav_auto, self.nav_clean, self.nav_set
         ]
         for btn in self.nav_buttons:
             s_layout.addWidget(btn)
@@ -541,11 +557,12 @@ class MainWindow(QMainWindow):
         self.nav_dash.clicked.connect(lambda: self._switch_page(0))
         self.nav_game.clicked.connect(lambda: self._switch_page(1))
         self.nav_tweaks.clicked.connect(lambda: self._switch_page(2))
-        self.nav_start.clicked.connect(lambda: self._switch_page(3))
-        self.nav_svcs.clicked.connect(lambda: self._switch_page(4))
-        self.nav_auto.clicked.connect(lambda: self._switch_page(5))
-        self.nav_clean.clicked.connect(lambda: self._switch_page(6))
-        self.nav_set.clicked.connect(lambda: self._switch_page(7))
+        self.nav_debloat.clicked.connect(lambda: self._switch_page(3))
+        self.nav_start.clicked.connect(lambda: self._switch_page(4))
+        self.nav_svcs.clicked.connect(lambda: self._switch_page(5))
+        self.nav_auto.clicked.connect(lambda: self._switch_page(6))
+        self.nav_clean.clicked.connect(lambda: self._switch_page(7))
+        self.nav_set.clicked.connect(lambda: self._switch_page(8))
 
         s_layout.addStretch()
 
@@ -574,18 +591,30 @@ class MainWindow(QMainWindow):
 
         main_layout.addWidget(sidebar)
 
+        # Sliding Windows 11 / Sparkle active accent pill on the left edge of the active tab
+        self._nav_indicator = QFrame(sidebar)
+        self._nav_indicator.setFixedSize(4, 22)
+        self._nav_indicator.setStyleSheet(f"background-color: {COLORS['primary']}; border-radius: 2px;")
+        self._nav_indicator.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        self._nav_ind_anim = QPropertyAnimation(self._nav_indicator, b"pos", self)
+        self._nav_ind_anim.setDuration(220)
+        self._nav_ind_anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self._active_page_idx = 0
+        QTimer.singleShot(0, lambda: self._move_nav_indicator(self._active_page_idx, animate=False))
+
         # ----------------- RIGHT CONTENT AREA -----------------
         content_container = QWidget()
         content_layout = QVBoxLayout(content_container)
         content_layout.setContentsMargins(0, 0, 0, 0)
         content_layout.setSpacing(0)
 
-        # Pages Stack
-        self.pages_stack = QStackedWidget()
+        # Animated Pages Stack (Sparkle / Fluent fade + upward glide)
+        self.pages_stack = AnimatedStackedWidget(duration_ms=280, slide_px=26.0)
         
         self.view_hard = HardwareHomeView()
         self.view_game = GameBoosterView()
         self.view_tweaks = TweaksView()
+        self.view_debloat = DebloaterView()
         self.view_start = StartupView()
         self.view_svcs = ServicesView()
         self.view_auto = AutoKillerView()
@@ -595,6 +624,7 @@ class MainWindow(QMainWindow):
         self.pages_stack.addWidget(self.view_hard)
         self.pages_stack.addWidget(self.view_game)
         self.pages_stack.addWidget(self.view_tweaks)
+        self.pages_stack.addWidget(self.view_debloat)
         self.pages_stack.addWidget(self.view_start)
         self.pages_stack.addWidget(self.view_svcs)
         self.pages_stack.addWidget(self.view_auto)
@@ -607,6 +637,7 @@ class MainWindow(QMainWindow):
     def _connect_signals(self):
         # Hardware Home Shortcuts
         self.view_hard.navigate_to_page.connect(self._switch_page)
+        self.view_hard.toggle_overlay_requested.connect(self._toggle_hud_overlay)
 
         # Game Booster Signals
         self.game_watcher.game_boost_applied.connect(self.view_game.set_active_boost_status)
@@ -631,19 +662,45 @@ class MainWindow(QMainWindow):
         # Optimizer Automation signals
         self.auto_ram_worker.ram_auto_cleaned.connect(self.view_opt.on_ram_auto_cleaned)
 
-        # Settings saved, hotkey status, admin relaunch & live theme switch
+        # Settings saved, hotkey status, HUD overlay controls, admin relaunch & live theme switch
         self.view_tweaks.tweaks_updated.connect(self.view_hard.refresh_tweaks_summary)
         self.view_set.settings_saved.connect(self._on_settings_saved)
         self.view_set.theme_changed.connect(self._on_theme_changed)
         self.view_set.relaunch_admin_requested.connect(self._relaunch_as_admin)
+        self.view_set.overlay_toggled.connect(self._on_settings_overlay_toggled)
+        self.view_set.overlay_lock_toggled.connect(lambda locked: self.hud_overlay.set_locked(locked, save=True))
+        self.view_set.overlay_topmost_toggled.connect(lambda on: self.hud_overlay.set_always_on_top(on, save=True))
+        self.view_set.overlay_opacity_changed.connect(lambda pct: self.hud_overlay.set_opacity_percent(pct, save=True))
+        self.view_set.overlay_layout_changed.connect(lambda mode: self.hud_overlay.set_layout_mode(mode, save=True))
+        self.view_set.overlay_scale_changed.connect(lambda sc: self.hud_overlay.set_scale_mode(sc, save=True))
+        self.view_set.overlay_snap_requested.connect(lambda pos: self.hud_overlay.snap_to(pos, save=True))
+        self.view_set.overlay_metric_toggled.connect(self.hud_overlay.set_metric_visible)
+        self.view_set.overlay_reset_pos_requested.connect(self.hud_overlay.reset_position)
+        if hasattr(self, "hud_overlay"):
+            self.view_set.sync_overlay_controls(self.hud_overlay.isVisible(), self.hud_overlay.is_locked())
+            self.view_hard.set_overlay_active(self.hud_overlay.isVisible())
         if hasattr(self, "hotkey_mgr"):
             self.view_set.update_hotkey_status(self.hotkey_mgr.get_status())
 
-    def _switch_page(self, index: int):
-        for i, btn in enumerate(self.nav_buttons):
-            btn.setChecked(i == index)
-        self.pages_stack.setCurrentIndex(index)
-        
+    def _move_nav_indicator(self, index: int, animate: bool = True):
+        if not hasattr(self, "_nav_indicator") or not (0 <= index < len(self.nav_buttons)):
+            return
+        btn = self.nav_buttons[index]
+        target_y = btn.y() + (btn.height() - self._nav_indicator.height()) // 2
+        target_pos = QPoint(8, target_y)
+        self._nav_indicator.raise_()
+        if not animate or not self.isVisible():
+            self._nav_ind_anim.stop()
+            self._nav_indicator.move(target_pos)
+        else:
+            self._nav_ind_anim.stop()
+            self._nav_ind_anim.setStartValue(self._nav_indicator.pos())
+            self._nav_ind_anim.setEndValue(target_pos)
+            self._nav_ind_anim.start()
+
+    def _refresh_page_data(self, index: int):
+        if index != self._active_page_idx:
+            return
         if index == 0:
             self.view_hard.update_telemetry()
         elif index == 1:
@@ -651,9 +708,27 @@ class MainWindow(QMainWindow):
         elif index == 2:
             self.view_tweaks.refresh_states()
         elif index == 3:
-            self.view_start.refresh_all()
+            self.view_debloat.ensure_loaded()
         elif index == 4:
+            self.view_start.refresh_all()
+        elif index == 5:
             self.view_svcs.refresh_services()
+
+    def _switch_page(self, index: int, animate: bool = True):
+        self._active_page_idx = index
+        for i, btn in enumerate(self.nav_buttons):
+            btn.setChecked(i == index)
+        self._move_nav_indicator(index, animate=animate)
+        self.pages_stack.slide_to_index(index, animate=animate)
+
+        # Defer heavy OS/registry refreshes until right after the 280ms transition lands
+        # so tab switching always begins at 0ms latency and stays locked at 60 FPS.
+        if not hasattr(self, "_page_refresh_timer"):
+            self._page_refresh_timer = QTimer(self)
+            self._page_refresh_timer.setSingleShot(True)
+            self._page_refresh_timer.timeout.connect(lambda: self._refresh_page_data(self._active_page_idx))
+        self._page_refresh_timer.stop()
+        self._page_refresh_timer.start(295 if animate and self.isVisible() else 0)
 
     def _on_add_to_blacklist_requested(self, proc_name: str):
         ok, msg = self.view_auto.add_target(proc_name)
@@ -785,6 +860,15 @@ class MainWindow(QMainWindow):
         self.act_tray_killer.triggered.connect(self._tray_toggle_killer)
         tray_menu.addAction(self.act_tray_killer)
 
+        # Toggle Mini HUD Overlay & Lock
+        self.act_tray_hud = QAction("🖥️ Mini HUD Overlay: Hidden", self)
+        self.act_tray_hud.triggered.connect(self._toggle_hud_overlay)
+        tray_menu.addAction(self.act_tray_hud)
+
+        self.act_tray_hud_lock = QAction("🔒 HUD Locked (Click to Unlock)", self)
+        self.act_tray_hud_lock.triggered.connect(lambda: self.hud_overlay.toggle_lock())
+        tray_menu.addAction(self.act_tray_hud_lock)
+
         tray_menu.addSeparator()
 
         # Exit Completely
@@ -827,7 +911,15 @@ class MainWindow(QMainWindow):
         self._show_tray_toast("Wingame Safety Restore", "Windows Explorer (explorer.exe) was missing and has been relaunched!", 3000)
 
     def _tray_clean_ram(self, mode: str, source_label: str = ""):
-        res = SystemOptimizer.clean_ram(mode=mode)
+        if getattr(self, "_tray_ram_worker", None) is not None and self._tray_ram_worker.isRunning():
+            return
+        self._tray_ram_worker = RamCleanWorker(mode=mode, parent=self)
+        self._tray_ram_worker.finished_result.connect(
+            lambda res, lbl=source_label: self._on_tray_clean_ram_done(res, lbl)
+        )
+        self._tray_ram_worker.start()
+
+    def _on_tray_clean_ram_done(self, res: dict, source_label: str = ""):
         freed = res.get("freed_mb", 0.0)
         new_pct = res.get("new_percent", 0.0)
         mode_name = res.get("mode_name", "Clean")
@@ -863,6 +955,34 @@ class MainWindow(QMainWindow):
                 self.view_auto.lbl_switch_status.setText("MONITORING PAUSED")
                 self.view_auto.lbl_switch_status.setStyleSheet(f"font-weight: 800; color: {COLORS['danger']}; font-size: 13px;")
                 self.view_auto.card_status.set_value("PAUSED", "Click switch to resume")
+
+    def _toggle_hud_overlay(self):
+        if hasattr(self, "hud_overlay"):
+            self.hud_overlay.toggle_overlay()
+
+    def _on_settings_overlay_toggled(self, enabled: bool):
+        if not hasattr(self, "hud_overlay"):
+            return
+        if enabled:
+            self.hud_overlay.show_overlay(save=True)
+        else:
+            self.hud_overlay.hide_overlay(save=True)
+
+    def _on_overlay_state_changed(self, visible: bool):
+        if hasattr(self, "act_tray_hud"):
+            self.act_tray_hud.setText(f"🖥️ Mini HUD Overlay: {'Visible' if visible else 'Hidden'}")
+        if hasattr(self, "view_hard"):
+            self.view_hard.set_overlay_active(visible)
+        if hasattr(self, "view_set"):
+            locked = self.hud_overlay.is_locked() if hasattr(self, "hud_overlay") else False
+            self.view_set.sync_overlay_controls(visible, locked)
+
+    def _on_overlay_lock_changed(self, locked: bool):
+        if hasattr(self, "act_tray_hud_lock"):
+            self.act_tray_hud_lock.setText("🔒 HUD Locked (Click to Unlock)" if locked else "🔓 Lock HUD Click-Through")
+        if hasattr(self, "view_set"):
+            vis = self.hud_overlay.isVisible() if hasattr(self, "hud_overlay") else False
+            self.view_set.sync_overlay_controls(vis, locked)
 
     def _exit_completely(self):
         self._is_exiting_completely = True
@@ -916,14 +1036,17 @@ class MainWindow(QMainWindow):
             # Rebuild UI with the new COLORS palette & reconnect signals
             self._setup_ui()
             self._connect_signals()
-            self._switch_page(current_idx)
+            self._switch_page(current_idx, animate=False)
+            QTimer.singleShot(0, lambda idx=current_idx: self._move_nav_indicator(idx, animate=False))
             self._on_worker_status_changed(self.auto_killer_worker.is_active())
 
-            # Refresh tray icon, window icon, and native DWM titlebar color
+            # Refresh tray icon, window icon, HUD overlay theme, and native DWM titlebar color
             new_icon = self._create_tray_icon()
             self.setWindowIcon(new_icon)
             if hasattr(self, "tray_icon"):
                 self.tray_icon.setIcon(new_icon)
+            if hasattr(self, "hud_overlay"):
+                self.hud_overlay.apply_theme_styles()
             self._apply_dwm_titlebar()
         finally:
             self.setUpdatesEnabled(True)
@@ -963,6 +1086,11 @@ class MainWindow(QMainWindow):
             ms = self.auto_killer_worker.interval_ms
             msg = f"Auto-Killer ACTIVE ({ms} ms)" if is_on else "Auto-Killer PAUSED (explorer.exe verified ✓)"
             self._show_tray_toast("Wingame • Ctrl + Shift + K", msg, 2500)
+        elif action == "toggle_overlay":
+            is_vis = self.hud_overlay.toggle_overlay()
+            mode_txt = "click-through locked" if self.hud_overlay.is_locked() else "unlocked (drag to move)"
+            msg = f"Mini HUD Overlay VISIBLE ({mode_txt})" if is_vis else "Mini HUD Overlay HIDDEN"
+            self._show_tray_toast("Wingame • Ctrl + Shift + O", msg, 2200)
 
     def _on_settings_saved(self):
         self.auto_killer_worker.reload_blacklist()
@@ -1007,6 +1135,8 @@ class MainWindow(QMainWindow):
                 track_wingame_exit()
             if hasattr(self, "hotkey_mgr"):
                 self.hotkey_mgr.unregister_all()
+            if hasattr(self, "hud_overlay"):
+                self.hud_overlay.shutdown()
             self.auto_killer_worker.stop()
             self.auto_ram_worker.stop()
             self.game_watcher.stop()

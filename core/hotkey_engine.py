@@ -59,13 +59,14 @@ class GlobalHotkeyManager(QThread):
     Works reliably in Python and frozen PyInstaller .exe builds, whether Wingame is
     focused, minimized to System Tray, or while playing games.
     """
-    hotkey_triggered = pyqtSignal(str)     # 'deep_ram' | 'quick_ram' | 'toggle_killer'
+    hotkey_triggered = pyqtSignal(str)     # 'deep_ram' | 'quick_ram' | 'toggle_killer' | 'toggle_overlay'
     registration_updated = pyqtSignal(dict)  # {label: 'native' | 'fallback'}
 
     HOTKEY_DEFS = [
         (101, MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT, ord("R"), "deep_ram", "Ctrl + Shift + R"),
         (102, MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT, ord("Q"), "quick_ram", "Ctrl + Shift + Q"),
         (103, MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT, ord("K"), "toggle_killer", "Ctrl + Shift + K"),
+        (104, MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT, ord("O"), "toggle_overlay", "Ctrl + Shift + O"),
     ]
 
     def __init__(self, parent=None):

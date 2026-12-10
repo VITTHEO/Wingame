@@ -6,7 +6,7 @@ from PyQt6.QtWidgets import (
 from PyQt6.QtCore import Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QFont, QColor
 from core.hardware_engine import HardwareEngine
-from core.optimizer import SystemOptimizer
+from core.optimizer import SystemOptimizer, RamCleanWorker
 from core.tweaks_engine import TweaksEngine
 from config import ConfigManager
 from ui.animated_widgets import AnimatedButton, CircularGauge, LiveSparklineWidget
@@ -122,6 +122,7 @@ class SparkleInfoCard(QFrame):
 class HardwareHomeView(QWidget):
     navigate_to_page = pyqtSignal(int)
     stats_updated = pyqtSignal()
+    toggle_overlay_requested = pyqtSignal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -163,6 +164,12 @@ class HardwareHomeView(QWidget):
         greet_box.addWidget(lbl_welcome)
         greet_box.addWidget(lbl_name)
         greet_box.addStretch()
+
+        self.btn_hud_toggle = AnimatedButton("🖥️ HUD Overlay", variant="secondary", compact=True)
+        self.btn_hud_toggle.setFixedHeight(34)
+        self.btn_hud_toggle.setToolTip("Toggle Anti-Cheat Safe Floating Mini HUD Overlay (Ctrl + Shift + O)")
+        self.btn_hud_toggle.clicked.connect(self.toggle_overlay_requested.emit)
+        greet_box.addWidget(self.btn_hud_toggle)
         layout.addLayout(greet_box)
 
         # ---------------- 6 SPARKLE HARDWARE CARDS GRID (2x3) ----------------
@@ -366,10 +373,25 @@ class HardwareHomeView(QWidget):
         root_layout.addWidget(scroll)
 
     def _on_quick_clear_ram_clicked(self, mode: str = "industrial"):
+        if getattr(self, "_ram_worker", None) is not None and self._ram_worker.isRunning():
+            return
         target_btn = self.btn_deep_ram if mode == "industrial" else self.btn_quick_ram
         orig_text = "🚀 Deep" if mode == "industrial" else "⚡ Quick"
+        self.btn_deep_ram.setEnabled(False)
+        self.btn_quick_ram.setEnabled(False)
+        self.btn_boost_now.setEnabled(False)
+        target_btn.setText("⏳...")
 
-        res = SystemOptimizer.clean_ram(mode=mode)
+        self._ram_worker = RamCleanWorker(mode=mode, parent=self)
+        self._ram_worker.finished_result.connect(
+            lambda res, b=target_btn, txt=orig_text: self._on_card_ram_clean_done(res, b, txt)
+        )
+        self._ram_worker.start()
+
+    def _on_card_ram_clean_done(self, res: dict, target_btn, orig_text: str):
+        self.btn_deep_ram.setEnabled(True)
+        self.btn_quick_ram.setEnabled(True)
+        self.btn_boost_now.setEnabled(True)
         freed = res.get("freed_mb", 0)
         if freed > 0:
             target_btn.setText(f"-{int(freed)}M")
@@ -442,6 +464,10 @@ class HardwareHomeView(QWidget):
             "Auto-Detect Active" if watcher_on else "Paused (Manual Mode)"
         )
 
+    def set_overlay_active(self, active: bool):
+        if hasattr(self, "btn_hud_toggle"):
+            self.btn_hud_toggle.setText("🟢 HUD Active" if active else "🖥️ HUD Overlay")
+
     def refresh_tweaks_summary(self):
         try:
             stats = TweaksEngine.get_summary_stats()
@@ -451,9 +477,28 @@ class HardwareHomeView(QWidget):
             pass
 
     def _on_boost_now_clicked(self):
-        res_ram = SystemOptimizer.clean_ram()
-        SystemOptimizer.flush_dns()
+        if getattr(self, "_ram_worker", None) is not None and self._ram_worker.isRunning():
+            return
+        self.btn_boost_now.setEnabled(False)
+        self.btn_deep_ram.setEnabled(False)
+        self.btn_quick_ram.setEnabled(False)
+        self.btn_boost_now.setText("⏳ Boosting PC...")
+
+        self._ram_worker = RamCleanWorker(mode="industrial", also_flush_dns=True, parent=self)
+        self._ram_worker.finished_result.connect(self._on_boost_now_done)
+        self._ram_worker.start()
+
+    def _on_boost_now_done(self, res: dict):
+        self.btn_boost_now.setEnabled(True)
+        self.btn_deep_ram.setEnabled(True)
+        self.btn_quick_ram.setEnabled(True)
         self.update_telemetry()
         self.stats_updated.emit()
-        self.btn_boost_now.setText("✓ System Boosted!")
-        QTimer.singleShot(2500, lambda: self.btn_boost_now.setText("⚡ Boost Gaming Now"))
+        freed = res.get("freed_mb", 0)
+        if freed >= 1024:
+            self.btn_boost_now.setText(f"✓ Boosted (-{freed / 1024:.1f} GB)")
+        elif freed > 0:
+            self.btn_boost_now.setText(f"✓ Boosted (-{int(freed)} MB)")
+        else:
+            self.btn_boost_now.setText("✓ System Boosted!")
+        QTimer.singleShot(2800, lambda: self.btn_boost_now.setText("⚡ Boost Gaming Now"))

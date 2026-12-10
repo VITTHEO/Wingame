@@ -1,13 +1,13 @@
 from PyQt6.QtWidgets import (
     QPushButton, QWidget, QLabel, QVBoxLayout, QHBoxLayout,
-    QSpinBox, QFrame
+    QSpinBox, QFrame, QStackedWidget
 )
 from PyQt6.QtCore import (
-    Qt, pyqtSignal, QPropertyAnimation, QEasingCurve, QRectF,
+    Qt, pyqtSignal, QPropertyAnimation, QEasingCurve, QRectF, QPointF,
     pyqtProperty, QVariantAnimation
 )
 from PyQt6.QtGui import (
-    QColor, QPainter, QBrush, QPen, QFont, QPainterPath, QLinearGradient
+    QColor, QPainter, QBrush, QPen, QFont, QPainterPath, QLinearGradient, QPixmap
 )
 from ui.styles import COLORS
 
@@ -376,5 +376,131 @@ class LiveSparklineWidget(QWidget):
         painter.setBrush(QBrush(self.accent_color))
         painter.setPen(Qt.PenStyle.NoPen)
         painter.drawEllipse(QRectF(lx - 2.6, ly - 2.6, 5.2, 5.2))
+
+
+class _PageTransitionOverlay(QWidget):
+    """Lightweight GPU-friendly pixmap overlay rendering Sparkle-style fade + vertical glide."""
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        self._old_pm = QPixmap()
+        self._new_pm = QPixmap()
+        self._progress = 0.0
+        self._slide_px = 26.0
+        self.hide()
+
+    def set_frames(self, old_pm: QPixmap, new_pm: QPixmap, slide_px: float = 26.0):
+        self._old_pm = old_pm
+        self._new_pm = new_pm
+        self._slide_px = slide_px
+        self._progress = 0.0
+
+    def set_progress(self, value: float):
+        self._progress = max(0.0, min(1.0, float(value)))
+        self.update()
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
+
+        # Solid theme background prevents underlying widget from flashing during crossfade
+        painter.fillRect(self.rect(), QColor(COLORS["bg_main"]))
+
+        t = self._progress
+
+        # Phase 1 (0.00 -> 0.28): Outgoing page fades out cleanly with subtle upward lift
+        if not self._old_pm.isNull() and t < 0.28:
+            u = t / 0.28
+            u_eased = 1.0 - (1.0 - u) ** 2
+            painter.save()
+            painter.setOpacity(max(0.0, 1.0 - u_eased))
+            painter.drawPixmap(QPointF(0.0, -10.0 * u_eased), self._old_pm)
+            painter.restore()
+
+        # Phase 2 (0.14 -> 1.00): Incoming page glides smoothly up (+26px -> 0px) while fading in
+        if not self._new_pm.isNull() and t > 0.14:
+            v = (t - 0.14) / 0.86
+            v_eased = 1.0 - (1.0 - v) ** 3  # OutCubic deceleration
+            opacity = min(1.0, v_eased * 1.15)
+            offset_y = self._slide_px * (1.0 - v_eased)
+            painter.save()
+            painter.setOpacity(max(0.0, opacity))
+            painter.drawPixmap(QPointF(0.0, offset_y), self._new_pm)
+            painter.restore()
+
+        painter.end()
+
+
+class AnimatedStackedWidget(QStackedWidget):
+    """
+    Drop-in QStackedWidget with silky 60fps Sparkle / Fluent-style fade + upward slide
+    page transitions (zero QGraphicsEffect artifacts, rapid-click safe, HiDPI aware).
+    """
+    def __init__(self, duration_ms: int = 280, slide_px: float = 26.0, parent=None):
+        super().__init__(parent)
+        self._duration_ms = duration_ms
+        self._slide_px = slide_px
+        self._overlay = _PageTransitionOverlay(self)
+        self._anim = QVariantAnimation(self)
+        self._anim.setDuration(self._duration_ms)
+        self._anim.setStartValue(0.0)
+        self._anim.setEndValue(1.0)
+        self._anim.setEasingCurve(QEasingCurve.Type.Linear)
+        self._anim.valueChanged.connect(self._on_anim_tick)
+        self._anim.finished.connect(self._on_anim_finished)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._overlay.setGeometry(self.rect())
+
+    def setCurrentIndex(self, index: int):
+        if self._anim.state() == QVariantAnimation.State.Running:
+            self._anim.stop()
+        self._overlay.hide()
+        super().setCurrentIndex(index)
+
+    def slide_to_index(self, index: int, animate: bool = True):
+        if index < 0 or index >= self.count():
+            return
+        cur_idx = self.currentIndex()
+        if index == cur_idx and self._anim.state() != QVariantAnimation.State.Running:
+            return
+
+        if not animate or not self.isVisible() or self.width() <= 0 or self.height() <= 0:
+            self.setCurrentIndex(index)
+            return
+
+        # Capture current visual state (seamlessly continues from mid-transition on rapid clicks)
+        if self._anim.state() == QVariantAnimation.State.Running and self._overlay.isVisible():
+            old_pm = self._overlay.grab()
+            self._anim.stop()
+        else:
+            cur_widget = self.currentWidget()
+            old_pm = cur_widget.grab() if cur_widget is not None else QPixmap()
+
+        # Switch to incoming page, ensure geometry & layout are settled, grab crisp snapshot
+        super().setCurrentIndex(index)
+        next_widget = self.widget(index)
+        if next_widget is not None:
+            next_widget.setGeometry(self.rect())
+            if next_widget.layout() is not None:
+                next_widget.layout().activate()
+            new_pm = next_widget.grab()
+        else:
+            new_pm = QPixmap()
+
+        self._overlay.setGeometry(self.rect())
+        self._overlay.set_frames(old_pm, new_pm, self._slide_px)
+        self._overlay.raise_()
+        self._overlay.show()
+        self._anim.start()
+
+    def _on_anim_tick(self, value):
+        self._overlay.set_progress(float(value))
+
+    def _on_anim_finished(self):
+        self._overlay.hide()
+        self._overlay.set_frames(QPixmap(), QPixmap())
+
 
 

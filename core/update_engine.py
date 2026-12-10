@@ -1,5 +1,5 @@
 """
-Wingame GitHub Releases Update Checker & Installer Downloader (BETA-0.18A).
+Wingame GitHub Releases Update Checker & Installer Downloader (BETA-0.20A).
 Uses Python standard library urllib (zero external dependencies).
 """
 
@@ -15,7 +15,7 @@ from PyQt6.QtCore import QThread, pyqtSignal
 from config import ConfigManager
 
 
-APP_VERSION = "BETA-0.18A"
+APP_VERSION = "BETA-0.20A"
 DEFAULT_GITHUB_REPO = "VITTHEO/Wingame"
 
 

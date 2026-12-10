@@ -83,7 +83,7 @@ def _run_cmd(args: List[str], timeout: float = 8.0) -> Tuple[int, str, str]:
 
 
 # ==============================================================================
-# Tweak Catalog (40 curated tweaks inspired by Sparkle, RyTuneX & Winhance)
+# Tweak Catalog (50 curated tweaks inspired by Sparkle, RyTuneX & Winhance)
 # ==============================================================================
 # Each reg entry tuple: (hive, path, name, reg_type, on_value, off_value)
 #   - off_value == "__DELETE__" deletes the registry value on revert.
@@ -279,6 +279,45 @@ TWEAK_CATALOG: List[Dict[str, Any]] = [
             ("HKLM", r"SOFTWARE\Microsoft\Windows\Windows Error Reporting", "DontShowUI", winreg.REG_DWORD, 1, 0),
         ],
     },
+    {
+        "id": "disable_paging_executive",
+        "title": "Keep Windows Kernel & GPU Drivers in RAM",
+        "desc": "Sets DisablePagingExecutive=1 so core kernel code and GPU drivers stay resident in fast RAM instead of swapping to disk (16 GB+ recommended).",
+        "category": "Gaming",
+        "icon": "🧠",
+        "recommended": True,
+        "restart_needed": True,
+        "presets": ["gaming"],
+        "regs": [
+            ("HKLM", r"SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management", "DisablePagingExecutive", winreg.REG_DWORD, 1, 0),
+        ],
+    },
+    {
+        "id": "gpu_tdr_stability",
+        "title": "Increase GPU Driver TDR Timeout (10s Anti-Crash)",
+        "desc": "Extends Windows GPU Timeout Detection & Recovery from 2s to 10s to prevent false DXGI_ERROR_DEVICE_HUNG crashes during heavy shader compiles.",
+        "category": "Gaming",
+        "icon": "🖥️",
+        "recommended": False,
+        "restart_needed": True,
+        "presets": [],
+        "regs": [
+            ("HKLM", r"SYSTEM\CurrentControlSet\Control\GraphicsDrivers", "TdrDelay", winreg.REG_DWORD, 10, "__DELETE__"),
+        ],
+    },
+    {
+        "id": "disable_audio_ducking",
+        "title": "Disable Voice Call Auto-Volume Ducking",
+        "desc": "Prevents Windows from automatically lowering your game audio volume by 50–80% whenever Discord or voice chat opens.",
+        "category": "Gaming",
+        "icon": "🎧",
+        "recommended": True,
+        "restart_needed": False,
+        "presets": ["gaming"],
+        "regs": [
+            ("HKCU", r"Software\Microsoft\Multimedia\Audio", "UserDuckingPreference", winreg.REG_DWORD, 3, 1),
+        ],
+    },
 
     # ---------------- PRIVACY & DEBLOAT (WINHANCE / RYTUNEX) ----------------
     {
@@ -410,6 +449,47 @@ TWEAK_CATALOG: List[Dict[str, Any]] = [
         "regs": [
             ("HKLM", r"SOFTWARE\Policies\Microsoft\Edge", "StartupBoostEnabled", winreg.REG_DWORD, 0, "__DELETE__"),
             ("HKLM", r"SOFTWARE\Policies\Microsoft\Edge", "BackgroundModeEnabled", winreg.REG_DWORD, 0, "__DELETE__"),
+        ],
+    },
+    {
+        "id": "disable_feedback_prompts",
+        "title": "Disable Windows Feedback & Rating Popups",
+        "desc": "Blocks 'How likely are you to recommend Windows?' feedback popups and diagnostic survey prompts.",
+        "category": "Privacy",
+        "icon": "💬",
+        "recommended": True,
+        "restart_needed": False,
+        "presets": ["privacy"],
+        "regs": [
+            ("HKCU", r"Software\Microsoft\Siuf\Rules", "NumberOfSIUFInPeriod", winreg.REG_DWORD, 0, "__DELETE__"),
+            ("HKLM", r"SOFTWARE\Policies\Microsoft\Windows\DataCollection", "DoNotShowFeedbackNotifications", winreg.REG_DWORD, 1, "__DELETE__"),
+        ],
+    },
+    {
+        "id": "disable_location_tracking",
+        "title": "Disable System-Wide Location Tracking",
+        "desc": "Disables Windows Location & Sensors tracking so background apps stop polling GPS and Wi-Fi geolocation.",
+        "category": "Privacy",
+        "icon": "📍",
+        "recommended": True,
+        "restart_needed": False,
+        "presets": ["privacy"],
+        "regs": [
+            ("HKLM", r"SOFTWARE\Policies\Microsoft\Windows\LocationAndSensors", "DisableLocation", winreg.REG_DWORD, 1, "__DELETE__"),
+        ],
+    },
+    {
+        "id": "disable_search_highlights",
+        "title": "Disable Search Box Highlights & Daily Doodles",
+        "desc": "Removes dynamic search box graphics, trending highlights, and daily web doodles from the Windows taskbar.",
+        "category": "Privacy",
+        "icon": "🔎",
+        "recommended": True,
+        "restart_needed": False,
+        "presets": ["privacy"],
+        "regs": [
+            ("HKCU", r"Software\Microsoft\Windows\CurrentVersion\SearchSettings", "IsDynamicSearchBoxEnabled", winreg.REG_DWORD, 0, 1),
+            ("HKLM", r"SOFTWARE\Policies\Microsoft\Windows\Windows Search", "EnableDynamicContentInWSB", winreg.REG_DWORD, 0, "__DELETE__"),
         ],
     },
 
@@ -556,6 +636,32 @@ TWEAK_CATALOG: List[Dict[str, Any]] = [
             ("HKCU", r"Control Panel\Desktop\WindowMetrics", "MinAnimate", winreg.REG_SZ, "0", "1"),
         ],
     },
+    {
+        "id": "disable_ntfs_8dot3",
+        "title": "Disable Legacy NTFS 8.3 Short Filenames",
+        "desc": "Stops Windows from generating legacy MS-DOS short filenames on every file creation for faster SSD directory operations.",
+        "category": "System",
+        "icon": "💿",
+        "recommended": True,
+        "restart_needed": True,
+        "presets": ["gaming"],
+        "regs": [
+            ("HKLM", r"SYSTEM\CurrentControlSet\Control\FileSystem", "NtfsDisable8dot3NameCreation", winreg.REG_DWORD, 1, 2),
+        ],
+    },
+    {
+        "id": "disable_aero_shake",
+        "title": "Disable Aero Shake to Minimize Windows",
+        "desc": "Prevents accidentally minimizing Discord, OBS, or your browser when dragging a window rapidly across monitors.",
+        "category": "System",
+        "icon": "🪟",
+        "recommended": True,
+        "restart_needed": False,
+        "presets": [],
+        "regs": [
+            ("HKCU", r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "DisallowShaking", winreg.REG_DWORD, 1, 0),
+        ],
+    },
 
     # ---------------- NETWORK & PING (SPARKLE / RYTUNEX) ----------------
     {
@@ -634,6 +740,36 @@ TWEAK_CATALOG: List[Dict[str, Any]] = [
         "regs": [
             ("HKLM", r"SYSTEM\CurrentControlSet\Services\Tcpip\Parameters", "MaxUserPort", winreg.REG_DWORD, 65534, "__DELETE__"),
             ("HKLM", r"SYSTEM\CurrentControlSet\Services\Tcpip\Parameters", "TcpTimedWaitDelay", winreg.REG_DWORD, 30, "__DELETE__"),
+        ],
+    },
+    {
+        "id": "disable_wifi_sense",
+        "title": "Disable Wi-Fi Sense & Auto Hotspot Reporting",
+        "desc": "Stops Windows from automatically scanning and reporting open Wi-Fi hotspots in the background.",
+        "category": "Network",
+        "icon": "📶",
+        "recommended": True,
+        "restart_needed": False,
+        "presets": ["privacy", "gaming"],
+        "regs": [
+            ("HKLM", r"SOFTWARE\Microsoft\PolicyManager\default\WiFi\AllowWiFiHotSpotReporting", "Value", winreg.REG_DWORD, 0, 1),
+            ("HKLM", r"SOFTWARE\Microsoft\PolicyManager\default\WiFi\AllowAutoConnectToWiFiSenseHotspots", "Value", winreg.REG_DWORD, 0, 1),
+        ],
+    },
+    {
+        "id": "optimize_dns_priority",
+        "title": "Optimize Windows DNS & Host Resolution Priority",
+        "desc": "Raises Local, Hosts, and DNS provider priority (Local=4, Hosts=5, DNS=6, NetBT=7) for snappier game server lookups.",
+        "category": "Network",
+        "icon": "🧭",
+        "recommended": True,
+        "restart_needed": True,
+        "presets": ["gaming"],
+        "regs": [
+            ("HKLM", r"SYSTEM\CurrentControlSet\Services\Tcpip\ServiceProvider", "LocalPriority", winreg.REG_DWORD, 4, 499),
+            ("HKLM", r"SYSTEM\CurrentControlSet\Services\Tcpip\ServiceProvider", "HostsPriority", winreg.REG_DWORD, 5, 500),
+            ("HKLM", r"SYSTEM\CurrentControlSet\Services\Tcpip\ServiceProvider", "DnsPriority", winreg.REG_DWORD, 6, 2000),
+            ("HKLM", r"SYSTEM\CurrentControlSet\Services\Tcpip\ServiceProvider", "NetbtPriority", winreg.REG_DWORD, 7, 2001),
         ],
     },
 ]

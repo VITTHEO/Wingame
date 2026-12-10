@@ -263,6 +263,35 @@ class SystemOptimizer:
             return {"success": False, "output": str(e)}
 
 
+class RamCleanWorker(QThread):
+    """Non-blocking background worker for Quick / Deep Industrial RAM Purge & Boost Gaming Now."""
+    finished_result = pyqtSignal(dict)
+
+    def __init__(self, mode: str = "industrial", also_flush_dns: bool = False, parent=None):
+        super().__init__(parent)
+        self.mode = mode
+        self.also_flush_dns = also_flush_dns
+
+    def run(self):
+        try:
+            res = SystemOptimizer.clean_ram(mode=self.mode)
+            if self.also_flush_dns:
+                SystemOptimizer.flush_dns()
+                res["dns_flushed"] = True
+        except Exception as e:
+            res = {
+                "mode": self.mode,
+                "mode_name": "Deep Industrial" if self.mode == "industrial" else "Quick Clean",
+                "freed_mb": 0.0,
+                "processes_trimmed": 0,
+                "initial_percent": psutil.virtual_memory().percent,
+                "new_percent": psutil.virtual_memory().percent,
+                "areas_cleaned": [],
+                "error": str(e),
+            }
+        self.finished_result.emit(res)
+
+
 class AutoRamCleanerWorker(QThread):
     """
     Background worker that handles automated RAM & Cache cleaning:
